@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Reels Filter Lab",
+  "version": "0.1.1",
+  "description": "Measures and filters Reels using a local multimodal classifier.",
+  "browser_specific_settings": {"gecko": {"id": "reels-filter-lab@local", "strict_min_version": "128.0"}},
+  "host_permissions": ["https://www.instagram.com/*", "http://127.0.0.1/*"],
+  "background": {"scripts": ["background.js"]},
+  "content_scripts": [{
+    "matches": ["https://www.instagram.com/*", "http://127.0.0.1/fixture/*"],
+    "css": ["filter.css"],
+    "js": ["candidates.js", "filter.js"],
+    "run_at": "document_idle"
+  }]
+}

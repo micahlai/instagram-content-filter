@@ -1,0 +1,1372 @@
+{
+  "version": 1,
+  "mode": "filter",
+  "engine": "MobileCLIP-S2",
+  "rows": [
+    {
+      "index": 1,
+      "firstSeenAhead": false,
+      "mountedAheadWhenCurrent": 1,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 14,
+      "classifierMs": 993,
+      "evidenceBytes": 18474,
+      "verdict": "uncertain",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": 0
+    },
+    {
+      "index": 2,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": false,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 435,
+      "evidenceBytes": 21587,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": false,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 12,
+      "msUntilCurrent": 1002
+    },
+    {
+      "index": 3,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 11,
+      "measuredAhead": true,
+      "classifiedAhead": false,
+      "frameCount": 0,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 0,
+      "classifierMs": 49,
+      "evidenceBytes": 137,
+      "verdict": "uncertain",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": false,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": 7
+    },
+    {
+      "index": 4,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 2,
+      "measuredAhead": true,
+      "classifiedAhead": false,
+      "frameCount": 0,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 3,
+      "classifierMs": 75,
+      "evidenceBytes": 186,
+      "verdict": "uncertain",
+      "topic": "faith",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": false,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": 51
+    },
+    {
+      "index": 5,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 0,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 1,
+      "classifierMs": 111,
+      "evidenceBytes": 1287,
+      "verdict": "uncertain",
+      "topic": "unrelated",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": null
+    },
+    {
+      "index": 6,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 1,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 686,
+      "evidenceBytes": 30449,
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "retriedCurrent": true,
+      "verdict": "skip",
+      "msUntilCurrent": 191
+    },
+    {
+      "index": 7,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 7,
+      "classifierMs": 507,
+      "evidenceBytes": 22223,
+      "topic": "low_value",
+      "textOnly": "skip",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "retriedCurrent": true,
+      "verdict": "uncertain",
+      "msUntilCurrent": 4958
+    },
+    {
+      "index": 8,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 924,
+      "evidenceBytes": 12652,
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "retriedCurrent": true,
+      "verdict": "skip",
+      "msUntilCurrent": 5475
+    },
+    {
+      "index": 9,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 17,
+      "classifierMs": 469,
+      "evidenceBytes": 22932,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 4,
+      "msUntilCurrent": 6413
+    },
+    {
+      "index": 10,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 11,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 12,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 13,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 14,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 15,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 2,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 0,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 1,
+      "classifierMs": 106,
+      "evidenceBytes": 1287,
+      "verdict": "uncertain",
+      "topic": "unrelated",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": 1
+    },
+    {
+      "index": 16,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 11,
+      "classifierMs": 839,
+      "evidenceBytes": 15566,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 3,
+      "msUntilCurrent": 1291
+    },
+    {
+      "index": 17,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 2,
+      "measuredAhead": true,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 7,
+      "classifierMs": 791,
+      "evidenceBytes": 14497,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": false,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "msUntilCurrent": 798
+    },
+    {
+      "index": 18,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 8,
+      "classifierMs": 900,
+      "evidenceBytes": 18331,
+      "verdict": "uncertain",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "msUntilCurrent": 4106
+    },
+    {
+      "index": 19,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 8,
+      "classifierMs": 841,
+      "evidenceBytes": 18216,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "skip",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 1,
+      "msUntilCurrent": 4107
+    },
+    {
+      "index": 20,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 620,
+      "evidenceBytes": 26356,
+      "verdict": "uncertain",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 0,
+      "msUntilCurrent": 3150
+    },
+    {
+      "index": 21,
+      "firstSeenAhead": false,
+      "mountedAheadWhenCurrent": 12,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 9,
+      "classifierMs": 579,
+      "evidenceBytes": 26644,
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "retriedCurrent": true,
+      "verdict": "skip",
+      "msUntilCurrent": 0
+    },
+    {
+      "index": 22,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 7,
+      "classifierMs": 485,
+      "evidenceBytes": 4604,
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 4,
+      "retriedCurrent": true,
+      "verdict": "uncertain",
+      "msUntilCurrent": 2333
+    },
+    {
+      "index": 23,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 24,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 11,
+      "classifierMs": 858,
+      "evidenceBytes": 16079,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 4,
+      "msUntilCurrent": 3300
+    },
+    {
+      "index": 25,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 440,
+      "evidenceBytes": 15449,
+      "verdict": "uncertain",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 3,
+      "msUntilCurrent": 3302
+    },
+    {
+      "index": 26,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 6,
+      "classifierMs": 802,
+      "evidenceBytes": 20901,
+      "verdict": "skip",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "msUntilCurrent": 3305
+    },
+    {
+      "index": 27,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 28,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 29,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 30,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 31,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 32,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 33,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 34,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 0,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 1,
+      "classifierMs": 594,
+      "evidenceBytes": 100,
+      "verdict": "uncertain",
+      "topic": "unrelated",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": null
+    },
+    {
+      "index": 35,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 4,
+      "measuredAhead": true,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 858,
+      "evidenceBytes": 30657,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": false,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "msUntilCurrent": 402
+    },
+    {
+      "index": 36,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 6,
+      "classifierMs": 944,
+      "evidenceBytes": 22689,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 4,
+      "msUntilCurrent": 7744
+    },
+    {
+      "index": 37,
+      "firstSeenAhead": false,
+      "mountedAheadWhenCurrent": 5,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 6,
+      "classifierMs": 887,
+      "evidenceBytes": 30657,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "msUntilCurrent": 0
+    },
+    {
+      "index": 38,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 7,
+      "classifierMs": 737,
+      "evidenceBytes": 16227,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "skip",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 3,
+      "msUntilCurrent": 7263
+    },
+    {
+      "index": 39,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 666,
+      "evidenceBytes": 20052,
+      "verdict": "skip",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "msUntilCurrent": 6772
+    },
+    {
+      "index": 40,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 4,
+      "classifierMs": 596,
+      "evidenceBytes": 15089,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 1,
+      "msUntilCurrent": 6774
+    },
+    {
+      "index": 41,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 10,
+      "classifierMs": 752,
+      "evidenceBytes": 18291,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 0,
+      "msUntilCurrent": 6777
+    },
+    {
+      "index": 42,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 12,
+      "classifierMs": 454,
+      "evidenceBytes": 18609,
+      "verdict": "uncertain",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 3,
+      "msUntilCurrent": 9157
+    },
+    {
+      "index": 43,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 6,
+      "classifierMs": 871,
+      "evidenceBytes": 20447,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "msUntilCurrent": 9159
+    },
+    {
+      "index": 44,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 6,
+      "classifierMs": 821,
+      "evidenceBytes": 18652,
+      "verdict": "uncertain",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 1,
+      "msUntilCurrent": 9161
+    },
+    {
+      "index": 45,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 4,
+      "classifierMs": 749,
+      "evidenceBytes": 18258,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 0,
+      "msUntilCurrent": 9163
+    },
+    {
+      "index": 46,
+      "firstSeenAhead": false,
+      "mountedAheadWhenCurrent": 10,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 0,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 0,
+      "classifierMs": 82,
+      "evidenceBytes": 506,
+      "verdict": "uncertain",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": 0
+    },
+    {
+      "index": 47,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 8,
+      "classifierMs": 516,
+      "evidenceBytes": 17258,
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 0,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "retriedCurrent": true,
+      "verdict": "skip",
+      "msUntilCurrent": 41106
+    },
+    {
+      "index": 48,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 976,
+      "evidenceBytes": 19127,
+      "verdict": "skip",
+      "topic": "low_value",
+      "textOnly": "uncertain",
+      "visualOnly": "skip",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "mountedAheadWhenCurrent": 3,
+      "msUntilCurrent": 41640
+    },
+    {
+      "index": 49,
+      "firstSeenAhead": true,
+      "pending": false,
+      "measuredAhead": true,
+      "classifiedAhead": true,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 710,
+      "evidenceBytes": 15688,
+      "verdict": "uncertain",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": true,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "mountedAheadWhenCurrent": 2,
+      "msUntilCurrent": 41643
+    },
+    {
+      "index": 50,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 51,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 52,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 53,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 54,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 55,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 56,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 57,
+      "firstSeenAhead": false,
+      "mountedAheadWhenCurrent": 3,
+      "pending": false,
+      "measuredAhead": false,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 11,
+      "classifierMs": 519,
+      "evidenceBytes": 3159,
+      "verdict": "uncertain",
+      "topic": "unwanted",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": false,
+        "classifiedAhead": false,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "uncertain"
+      },
+      "msUntilCurrent": 0
+    },
+    {
+      "index": 58,
+      "firstSeenAhead": true,
+      "pending": false,
+      "mountedAheadWhenCurrent": 1,
+      "measuredAhead": true,
+      "classifiedAhead": false,
+      "frameCount": 1,
+      "hasText": true,
+      "hasPoster": false,
+      "issues": [
+        "non-reloadable-source"
+      ],
+      "captureMs": 5,
+      "classifierMs": 810,
+      "evidenceBytes": 6957,
+      "verdict": "skip",
+      "topic": "unrelated",
+      "textOnly": "uncertain",
+      "visualOnly": "uncertain",
+      "aiDisclosure": false,
+      "firstMeasurement": {
+        "sampledAhead": true,
+        "classifiedAhead": false,
+        "frameCount": 1,
+        "hasText": true,
+        "hasPoster": false,
+        "verdict": "skip"
+      },
+      "msUntilCurrent": 316
+    },
+    {
+      "index": 59,
+      "firstSeenAhead": true,
+      "pending": true,
+      "mountedAheadWhenCurrent": 4,
+      "msUntilCurrent": 823
+    },
+    {
+      "index": 60,
+      "firstSeenAhead": true,
+      "pending": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 61,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 62,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 63,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    },
+    {
+      "index": 64,
+      "firstSeenAhead": true,
+      "msUntilCurrent": null
+    }
+  ],
+  "transitions": [
+    {
+      "fromReady": 0,
+      "steps": 5,
+      "result": "exhausted",
+      "ms": 1316
+    },
+    {
+      "fromReady": 0,
+      "steps": 5,
+      "result": "exhausted",
+      "ms": 1952
+    },
+    {
+      "fromReady": 0,
+      "steps": 3,
+      "result": "exhausted",
+      "ms": 7
+    },
+    {
+      "fromReady": 0,
+      "steps": 1,
+      "result": "exhausted",
+      "ms": 1120
+    },
+    {
+      "fromReady": 0,
+      "steps": 5,
+      "result": "exhausted",
+      "ms": 976
+    },
+    {
+      "fromReady": 0,
+      "steps": 5,
+      "result": "exhausted",
+      "ms": 18
+    },
+    {
+      "fromReady": 0,
+      "steps": 4,
+      "result": "exhausted",
+      "ms": 11
+    },
+    {
+      "fromReady": 0,
+      "steps": 1,
+      "result": "exhausted",
+      "ms": 1116
+    }
+  ]
+}

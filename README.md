@@ -1,0 +1,40 @@
+# Reels Filter Lab
+
+A Firefox extension and local MobileCLIP classifier for testing whether Instagram's web Reels feed exposes enough evidence to filter clips before playback. The default categories are art and design, filmmaking, and Christian faith or apologetics. The filter skips low-value and unwanted material when the model recognizes it, and vetoes explicit AI-generation disclosures in captions.
+
+## Run the fixture first
+
+1. Run `python3 classifier/server.py --demo` from the project root with Python 3.11 or newer.
+2. In Firefox, open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, and select `extension/manifest.json`. A temporary install lasts until Firefox restarts. [Mozilla instructions](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
+3. Open [the preloaded fixture](http://127.0.0.1:8765/fixture/) and click **Filter Reels**. The first shown clip should be Reel 2. Wait for **3/3 ready ahead**, then advance with the wheel, Down Arrow, or **Next Reel**. The next two approved cards should be fixture Reels 4 and 5. The lab's Reel number reflects discovery order, so use the fixture's caption to identify the card.
+4. Repeat at [the lazy fixture](http://127.0.0.1:8765/fixture/?lazy=1). The same cards should appear, with a longer covered transition when additional cards have to mount. Click **Export metrics** while the session is running to compare the transitions. The fixture uses a generated clip and deterministic labels to exercise frame capture, navigation, and the queue.
+
+## Run on Instagram
+
+Stop the demo server before switching modes. Use Python 3.11 or 3.12 if your current Python version lacks PyTorch wheels.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r classifier/requirements.txt
+python classifier/server.py
+```
+
+The first run may download MobileCLIP-S2 weights. Once loaded, inference runs on your machine without an inference API, API key, or per-Reel fees. CPU is the default. To try Apple Silicon GPU inference, start the server with `REELS_FILTER_DEVICE=mps python classifier/server.py` and compare latency on the same machine.
+
+Sign in normally in Firefox and open [Instagram Reels](https://www.instagram.com/reels/). Start with **Measure feed** and scroll through the normal feed. The extension counts readable frames, captions, evidence timing and errors. Export the measurements before clicking **Stop** or navigating away. Then use **Filter Reels** for a separate run. It withholds a Reel while checking and advances past `skip` or `uncertain` results. If it reaches the scan limit, use **Next Reel** to continue. **Stop** restores the regular feed.
+
+## Verification and limits
+
+```sh
+node --test tests/extension.test.cjs
+python3 -m unittest discover -s tests
+```
+
+The offline checks cover preloaded and lazy navigation, classifier outage, non-blocking measurement, the classifier's request contract, fixture range requests, and poster-only gating. The hosted workspace denied loopback binding. The full Firefox fixture, live Instagram extraction, and MobileCLIP inference still need a run outside that sandbox.
+
+Caption extraction uses the current rendered card, and Instagram's markup and media availability can vary. Clips without readable frames stay uncertain unless explicitly labeled AI-generated. Audio, OCR, creator preferences, and dedicated AI-video provenance checks are future work. MobileCLIP category scores are uncalibrated and the prototype can misclassify content. Labels and captions can reveal declared synthetic media, but available evidence cannot guarantee a clip is human-made.
+
+If Instagram supplies only a preview frame, **Filter Reels** makes another capture attempt when a skipped or uncertain Reel reaches the covered viewport. It briefly plays the mounted video muted to collect more frames. In the next export, compare `firstMeasurement.frameCount` with the final `frameCount`, and `decisionReason` with the first decision. `sampledNativeMotion` records that the extension attempted muted capture. A `non-reloadable-source` entry can remain after successful native capture. The classifier's scores and margins are diagnostic values, not probabilities.
+
+See [the project plan](docs/project-plan.md) for the decision gates and iOS and Android path.

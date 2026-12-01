@@ -1,0 +1,3 @@
+html[data-reels-filter-lab] video:not([data-reels-filter-approved], [data-reels-filter-sampling]) {
+  visibility: hidden !important;
+}
