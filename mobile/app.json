@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Reels Companion",
+    "slug": "reels-companion",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": { "bundleIdentifier": "com.reelscompanion.mobile" },
+    "android": { "package": "com.reelscompanion.mobile" },
+    "plugins": ["expo-video"]
+  }
+}
