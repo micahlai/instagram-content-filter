@@ -20,9 +20,17 @@ python -m pip install -r classifier/requirements.txt
 python classifier/server.py
 ```
 
-The first run may download MobileCLIP-S2 weights. Once loaded, inference runs on your machine without an inference API, API key, or per-Reel fees. CPU is the default. To try Apple Silicon GPU inference, start the server with `REELS_FILTER_DEVICE=mps python classifier/server.py` and compare latency on the same machine.
+The first run may download MobileCLIP-S2 weights. Once loaded, inference runs on your machine without an inference API, API key, or per-Reel fees. The CPU default uses one PyTorch thread, which was faster in the local benchmark. Use `REELS_FILTER_CPU_THREADS` to compare other thread counts. To try Apple Silicon GPU inference, start the server with `REELS_FILTER_DEVICE=mps python classifier/server.py` and compare latency on the same machine.
+
+The extension can score multiple mounted previews concurrently and leaves capacity for the Reel in view. The server groups up to four incoming requests within a 20 ms window. The metrics report `batchSize`, `serverQueueMs`, and `serverModelMs` separately from the extension's full `classifierMs` round trip. `serverModelMs` includes preparation and inference for the entire batch, so avoid summing it across Reels from the same batch. Four-frame retries for non-reloadable videos still play the mounted Reel under the cover one at a time.
 
 Sign in normally in Firefox and open [Instagram Reels](https://www.instagram.com/reels/). Start with **Measure feed** and scroll through the normal feed. The extension counts readable frames, captions, evidence timing and errors. Export the measurements before clicking **Stop** or navigating away. Then use **Filter Reels** for a separate run. It withholds a Reel while checking and advances past `skip` or `uncertain` results. If it reaches the scan limit, use **Next Reel** to continue. **Stop** restores the regular feed.
+
+In **Measure feed**, the right-side panel shows the current Reel's model decision, frame and caption coverage, capture and classifier timings, server queue and batch timings, and the number of Reels available ahead. Let the Reel play briefly so measurement can sample additional frames naturally.
+
+Use **Keep this** or **Skip this** to label the Reel number shown in the panel. The selected button highlights and the panel confirms which Reel you labeled. Clicking the other button replaces that Reel's label. The export records `userVerdict` beside the classifier's `verdict`. Export before ending the session to keep your labels.
+
+When the combined score narrowly favors a wanted topic, an independently strong caption can resolve the tie if video frames are present and the visual verdict is uncertain. The export marks this as `caption_supported_topic`.
 
 ## Verification and limits
 
@@ -35,6 +43,10 @@ The offline checks cover preloaded and lazy navigation, classifier outage, non-b
 
 Caption extraction uses the current rendered card, and Instagram's markup and media availability can vary. Clips without readable frames stay uncertain unless explicitly labeled AI-generated. Audio, OCR, creator preferences, and dedicated AI-video provenance checks are future work. MobileCLIP category scores are uncalibrated and the prototype can misclassify content. Labels and captions can reveal declared synthetic media, but available evidence cannot guarantee a clip is human-made.
 
-If Instagram supplies only a preview frame, **Filter Reels** makes another capture attempt when a skipped or uncertain Reel reaches the covered viewport. It briefly plays the mounted video muted to collect more frames. In the next export, compare `firstMeasurement.frameCount` with the final `frameCount`, and `decisionReason` with the first decision. `sampledNativeMotion` records that the extension attempted muted capture. A `non-reloadable-source` entry can remain after successful native capture. The classifier's scores and margins are diagnostic values, not probabilities.
+If Instagram supplies only a preview frame, **Filter Reels** makes another capture attempt when a skipped or uncertain Reel reaches the covered viewport. It briefly plays the mounted video muted to collect more frames. An earlier uncertain Reel with a strong caption signal gets this check before the extension jumps to a later approved Reel. In the next export, compare `firstMeasurement.frameCount` with the final `frameCount`, and `decisionReason` with the first decision. `sampledNativeMotion` records that the extension attempted muted capture. A `non-reloadable-source` entry can remain after successful native capture. In version 2 exports, the margin compares the highest-scoring topic with the strongest topic on the other side of the keep/skip decision. Scores and margins are diagnostic values.
 
 See [the project plan](docs/project-plan.md) for the decision gates and iOS and Android path.
+
+## Mobile app
+
+The Expo app in `mobile/` runs a local Reels demo with story and message entry points, a controlled Reels feed, and its own settings. See the [mobile implementation and release plan](docs/project-plan.md#native-mobile-implementation-and-release) for iOS simulator checks and the App Store and Google Play milestones.

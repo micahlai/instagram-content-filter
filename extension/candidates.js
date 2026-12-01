@@ -104,30 +104,32 @@ const ReelCandidates = (() => {
     return canvas.toDataURL("image/jpeg", 0.75);
   }
 
-  async function sampleNativeMotion(video, frames, issues, lifecycle) {
+  async function appendMotionFrames(video, frames, lifecycle, continueCapture) {
     const signal = AbortSignal.any([lifecycle, AbortSignal.timeout(1350)]);
+    let lastPosition = video.currentTime;
+    while (!signal.aborted && frames.length < 4 && continueCapture()) {
+      await new Promise(resolve => setTimeout(resolve, 70));
+      if (signal.aborted || !continueCapture()) break;
+      if (video.paused || video.readyState < 2 || Math.abs(video.currentTime - lastPosition) < 0.27) continue;
+      lastPosition = video.currentTime;
+      const data = snapshot(video, video.videoWidth, video.videoHeight);
+      if (data && !frames.includes(data)) frames.push(data);
+    }
+  }
+
+  async function sampleNativeMotion(video, frames, issues, lifecycle) {
     const previouslyMuted = video.muted;
     const position = video.currentTime;
-    let lastPosition = position;
-    let playing = false;
     let refused = false;
     video.muted = true;
     try {
       // A MediaSource URL cannot initialize a second player. Sample the already-mounted
       // player during a brief, muted playback window while the extension keeps it covered.
-      video.play().then(() => { playing = true; }).catch(() => {
+      video.play().catch(() => {
         refused = true;
         issues.push("native-playback-unavailable");
       });
-      while (!signal.aborted && !refused && frames.length < 4) {
-        await new Promise(resolve => setTimeout(resolve, 70));
-        if (!playing || signal.aborted || video.readyState < 2 || Math.abs(video.currentTime - lastPosition) < 0.27) {
-          continue;
-        }
-        lastPosition = video.currentTime;
-        const data = snapshot(video, video.videoWidth, video.videoHeight);
-        if (data && !frames.includes(data)) frames.push(data);
-      }
+      await appendMotionFrames(video, frames, lifecycle, () => !refused);
     } catch {
       issues.push("native-motion-unreadable");
     } finally {
@@ -147,7 +149,7 @@ const ReelCandidates = (() => {
     }
   }
 
-  async function sample(candidate, lifecycle, withNativePlayback) {
+  async function sample(candidate, lifecycle, withNativePlayback, isCurrent) {
     const signal = AbortSignal.any([lifecycle, AbortSignal.timeout(4200)]);
     const { video, text, src, poster } = candidate;
     const frames = [];
@@ -201,6 +203,13 @@ const ReelCandidates = (() => {
       const before = frames.length;
       const attempted = await withNativePlayback(() => sampleNativeMotion(video, frames, issues, lifecycle));
       if (attempted && frames.length === before) issues.push("native-motion-no-new-frames");
+    } else if (frames.length < 3 && isCurrent && !issues.includes("native-canvas-unreadable")) {
+      try {
+        await appendMotionFrames(video, frames, lifecycle, () =>
+          isCurrent() && !video.paused && (!src || video.currentSrc === src));
+      } catch {
+        issues.push("native-motion-unreadable");
+      }
     }
     if (!frames.length && localMedia(poster) && !lifecycle.aborted) {
       try {

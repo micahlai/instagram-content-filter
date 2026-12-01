@@ -6,10 +6,11 @@ const vm = require("node:vm");
 
 const script = fs.readFileSync(path.join(__dirname, "../extension/filter.js"), "utf8");
 
-function setup(verdicts, { lazy = false, fail = false, motion = false } = {}) {
+function setup(verdicts, { lazy = false, fail = false, motion = false, captionCandidate = null, waitForRating } = {}) {
   const events = new Map();
   const elements = new Map();
   const attrs = new Set();
+  const exports = [];
   let current = 0;
   let polls = 0;
   let classified = [];
@@ -28,15 +29,17 @@ function setup(verdicts, { lazy = false, fail = false, motion = false } = {}) {
   const root = {
     set innerHTML(_) {},
     getElementById(id) {
-      if (!elements.has(id)) elements.set(id, { addEventListener(_, cb) { this.click = cb; } });
+      if (!elements.has(id)) elements.set(id, {
+        addEventListener(_, cb) { this.click = cb; },
+        setAttribute(name, value) { this[name] = value; },
+      });
       return elements.get(id);
     },
-    querySelector() { return this.getElementById("output"); },
   };
   const loc = { origin, pathname: "/fixture/" };
   const document = {
     documentElement: { append() {}, setAttribute: name => attrs.add(name), removeAttribute: name => attrs.delete(name) },
-    createElement: () => ({ attachShadow: () => root, remove() {} }),
+    createElement: tag => tag === "a" ? { click() {} } : { attachShadow: () => root, remove() {} },
     querySelectorAll: () => candidates.map(item => item.video),
     addEventListener() {},
   };
@@ -63,14 +66,28 @@ function setup(verdicts, { lazy = false, fail = false, motion = false } = {}) {
       if (message.type === "health") return { engine: "fixture" };
       const index = Number(message.evidence.text);
       classified.push(index);
-      const verdict = motion && message.evidence.frames.length === 1 ? "skip" : candidates[index].verdict;
-      return fail ? { error: "local classifier unavailable" } : { verdict };
+      if (waitForRating) await waitForRating();
+      if (index === captionCandidate && message.evidence.frames.length === 1) {
+        return { verdict: "uncertain", text_only: "allow" };
+      }
+      const verdict = motion && captionCandidate === null && message.evidence.frames.length === 1
+        ? "skip" : candidates[index].verdict;
+      return fail ? { error: "local classifier unavailable" } : {
+        verdict, topic: "art", reason: "desired_topic", queue_ms: 0, model_ms: 84, batch_size: 2,
+      };
     } } },
     document, location: loc, window: { addEventListener(name, cb) { events.set(name, cb); } },
     performance: { now: () => ++polls * 20 }, setTimeout: cb => setImmediate(cb),
-    setInterval: cb => { events.set("tick", cb); }, AbortController, TextEncoder,
+    setInterval: cb => { events.set("tick", cb); }, AbortController, TextEncoder, Blob,
+    URL: {
+      createObjectURL(blob) { exports.push(blob); return "blob:metrics"; },
+      revokeObjectURL() {},
+    },
   });
-  return { look: id => elements.get(id), get current() { return current; }, attrs, candidates, events, classified };
+  return {
+    look: id => elements.get(id), get current() { return current; }, visit(index) { current = index; events.get("tick")(); },
+    attrs, candidates, events, classified, exports,
+  };
 }
 
 const flush = async times => {
@@ -101,7 +118,7 @@ test("classifier failure leaves the feed covered and Stop releases it", async ()
   await fixture.look("start").click();
   await flush(5);
   assert.equal(fixture.look("shield").hidden, false);
-  assert.match(fixture.look("output").value, /unavailable/);
+  assert.match(fixture.look("feed-status").value, /unavailable/);
   fixture.look("stop").click();
   assert.equal(fixture.look("shield").hidden, true);
 });
@@ -116,6 +133,55 @@ test("measurement mode never covers or advances the feed", async () => {
   assert.equal(fixture.attrs.size, 0);
 });
 
+test("Measure mode shows current metrics and confirms the label written to the export", async () => {
+  const fixture = setup(["allow", "allow", "skip"]);
+  assert.equal(fixture.look("measure").hidden, true);
+  await fixture.look("observe").click();
+  await flush(5);
+  assert.equal(fixture.look("measure").hidden, false);
+  assert.equal(fixture.look("controls")["data-mode"], "observe");
+  assert.match(fixture.look("feed-status").value, /Measuring Reel 1/);
+  assert.equal(fixture.look("model-decision").textContent, "Keep · Art");
+  assert.equal(fixture.look("evidence").textContent, "1 frame · caption captured");
+  assert.equal(fixture.look("queue").textContent, "0 ms");
+  assert.equal(fixture.look("batch").textContent, "84 ms · 2 Reels");
+  fixture.look("want").click();
+  assert.equal(fixture.look("want")["aria-pressed"], "true");
+  assert.equal(fixture.look("skip")["aria-pressed"], "false");
+  assert.equal(fixture.look("label-receipt").textContent, "Reel 1 labeled Keep");
+  assert.equal(fixture.look("label-count").textContent, "1 keep · 0 skip");
+  fixture.look("skip").click();
+  assert.equal(fixture.look("want")["aria-pressed"], "false");
+  assert.equal(fixture.look("skip")["aria-pressed"], "true");
+  assert.equal(fixture.look("label-receipt").textContent, "Reel 1 labeled Skip");
+  fixture.visit(1);
+  assert.equal(fixture.look("skip")["aria-pressed"], "false");
+  assert.match(fixture.look("label-receipt").textContent, /Last labeled Reel 1 as Skip/);
+  fixture.look("want").click();
+  assert.equal(fixture.look("label-count").textContent, "1 keep · 1 skip");
+  fixture.look("export").click();
+  const metrics = JSON.parse(await fixture.exports[0].text());
+  assert.deepEqual(metrics.rows.map(row => row.userVerdict), ["skip", "allow", undefined]);
+  fixture.visit(0);
+  assert.equal(fixture.look("skip")["aria-pressed"], "true");
+  fixture.look("stop").click();
+  assert.equal(fixture.look("measure").hidden, true);
+});
+
+test("the current Reel and three mounted previews can be rated concurrently", async () => {
+  let finishRatings;
+  const blocked = new Promise(resolve => { finishRatings = resolve; });
+  const fixture = setup(Array(6).fill("skip"), { waitForRating: () => blocked });
+  try {
+    await fixture.look("observe").click();
+    await flush(3);
+    assert.deepEqual(fixture.classified, [0, 1, 2, 3]);
+  } finally {
+    finishRatings();
+  }
+  await flush(3);
+});
+
 test("a single-frame skip is re-rated under cover when the Reel becomes current", async () => {
   const fixture = setup(["allow", "allow", "allow"], { motion: true });
   await fixture.look("start").click();
@@ -128,6 +194,19 @@ test("a single-frame skip is re-rated under cover when the Reel becomes current"
   assert.equal(fixture.classified.filter(index => index === 1).length, 2);
   assert.equal(fixture.look("shield").hidden, true);
   assert.equal(fixture.candidates[1].video.attrs.has("data-reels-filter-sampling"), false);
+});
+
+test("a strong caption gets a full check before jumping to a later approved Reel", async () => {
+  const fixture = setup(["allow", "allow", "allow"], { motion: true, captionCandidate: 1 });
+  await fixture.look("start").click();
+  await flush(10);
+  fixture.events.get("tick")();
+  await flush(5);
+  assert.match(fixture.look("feed-status").value, /1\/3 ready/);
+  await fixture.look("next").click();
+  assert.equal(fixture.current, 1);
+  assert.equal(fixture.classified.filter(index => index === 1).length, 2);
+  assert.equal(fixture.look("shield").hidden, true);
 });
 
 const sampler = fs.readFileSync(path.join(__dirname, "../extension/candidates.js"), "utf8");
@@ -200,4 +279,16 @@ test("a non-reloadable Reel can be sampled in its mounted player without leaving
   assert.equal(video.currentTime, 0);
   assert.equal(video.muted, false);
   assert.equal(playing, false);
+});
+
+test("measurement can collect frames without controlling native playback", async () => {
+  const setup = loadSampler(false);
+  let time = 0;
+  const src = "blob:https://www.instagram.com/video";
+  const video = { paused: false, muted: false, currentSrc: src, readyState: 4, videoWidth: 100, videoHeight: 150,
+    get currentTime() { time += 0.15; return time; },
+  };
+  const result = await setup.capture({ video, text: "Caption", src }, new AbortController().signal, undefined, () => true);
+  assert.equal(result.frames.length, 4);
+  assert.equal(video.muted, false);
 });

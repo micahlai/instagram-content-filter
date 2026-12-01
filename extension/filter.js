@@ -3,16 +3,21 @@
   const target = 3;
   const windowSize = 12;
   const scanLimit = 5;
-  const workers = 2;
+  const workers = 4;
   let session = null;
   let panel;
+  let controls;
   let shield;
   let status;
+  let measure;
+  let measurements;
   let startButton;
   let observeButton;
   let nextButton;
   let stopButton;
   let exportButton;
+  let wantButton;
+  let skipButton;
   let revealedVideo;
   let hint = "";
   let lastWheel = 0;
@@ -22,41 +27,140 @@
     ? location.pathname.startsWith("/fixture/")
     : /^\/reels?(\/|$)/.test(location.pathname);
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const verdictNames = { allow: "Keep", skip: "Skip", uncertain: "Uncertain" };
+  const topicNames = {
+    art: "Art", filmmaking: "Filmmaking", faith: "Faith", low_value: "Low value",
+    unwanted: "Unwanted", unrelated: "Unrelated", ai_disclosure: "AI disclosure",
+  };
+  const reasonNames = {
+    desired_topic: "Wanted topic", other_topic: "Outside your topics", close_topics: "Close topic scores",
+    caption_supported_topic: "Strong caption signal", low_score: "Weak topic signal",
+    no_video_frame: "No readable video frame", ai_disclosure: "AI disclosure found",
+  };
 
   function makePanel() {
     panel = document.createElement("div");
     const root = panel.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
       :host { color: #f3f4ef; font: 13px/1.4 system-ui, sans-serif; }
-      aside { position: fixed; z-index: 2147483647; left: max(12px, env(safe-area-inset-left));
+      aside { box-sizing: border-box; position: fixed; z-index: 2147483647; left: max(12px, env(safe-area-inset-left));
         bottom: max(12px, env(safe-area-inset-bottom)); max-width: min(360px, calc(100vw - 52px));
         padding: 12px 14px; background: #171a18; border: 1px solid #4d574e; border-radius: 12px; }
+      aside[data-mode="observe"] { left: auto; right: max(12px, env(safe-area-inset-right));
+        top: max(12px, env(safe-area-inset-top)); bottom: auto;
+        width: 292px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
       output { display: block; margin: 5px 0 9px; }
       button { font: inherit; color: inherit; background: #293b30; border: 1px solid #6c8773;
         border-radius: 6px; padding: 5px 8px; cursor: pointer; margin: 0 4px 3px 0; }
       button:focus-visible { outline: 2px solid #b1e6bc; }
-      button:disabled { opacity: .55; cursor: wait; }
+      button:disabled { opacity: .55; cursor: default; }
+      .label-actions { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .label-actions button { margin: 0; min-height: 34px; }
+      #want[aria-pressed="true"] { background: #b1e6bc; border-color: #b1e6bc; color: #172b1d; font-weight: 700; }
+      #skip[aria-pressed="true"] { background: #f2ce9c; border-color: #f2ce9c; color: #322218; font-weight: 700; }
+      #label-receipt { margin: 6px 0 10px; color: #b7c0b9; overflow-wrap: anywhere; }
+      #label-receipt[data-label="allow"] { color: #b1e6bc; }
+      #label-receipt[data-label="skip"] { color: #f2ce9c; }
+      dl { margin: 0 0 10px; border-top: 1px solid #414a42; padding-top: 7px;
+        display: grid; gap: 5px 8px; grid-template-columns: auto minmax(0, 1fr); font-variant-numeric: tabular-nums; }
+      dt { color: #b7c0b9; }
+      dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+      #model-detail { display: block; color: #b7c0b9; }
+      @media (max-width: 760px) {
+        aside[data-mode="observe"] { top: auto; bottom: max(12px, env(safe-area-inset-bottom));
+          max-height: min(52dvh, calc(100dvh - 24px)); }
+      }
       #shield { position: fixed; z-index: 2147483646; inset: 0; background: #101210; }
-    </style><div id="shield" hidden></div><aside aria-label="Reels Filter Lab">
-      <strong>Reels Filter Lab</strong><output aria-live="polite"></output>
+    </style><div id="shield" hidden></div><aside id="controls" aria-label="Reels Filter Lab">
+      <strong>Reels Filter Lab</strong><output id="feed-status" aria-live="polite"></output>
       <button id="start">Filter Reels</button><button id="observe">Measure feed</button>
+      <section id="measure" aria-label="Live measurement metrics" hidden>
+        <div class="label-actions">
+          <button id="want" aria-pressed="false">Keep this</button>
+          <button id="skip" aria-pressed="false">Skip this</button>
+        </div>
+        <p id="label-receipt" role="status"></p>
+        <dl>
+          <dt>Model decision</dt><dd><strong id="model-decision"></strong><small id="model-detail"></small></dd>
+          <dt>Evidence</dt><dd id="evidence"></dd>
+          <dt>Capture</dt><dd id="capture"></dd>
+          <dt>Classifier round trip</dt><dd id="round-trip"></dd>
+          <dt>Server queue</dt><dd id="queue"></dd>
+          <dt>Batch compute</dt><dd id="batch"></dd>
+          <dt>Lookahead</dt><dd id="lookahead"></dd>
+          <dt>Session</dt><dd id="rating-count"></dd>
+          <dt>Your labels</dt><dd id="label-count"></dd>
+        </dl>
+      </section>
       <button id="next" hidden>Next Reel</button><button id="stop" hidden>Stop</button>
       <button id="export" hidden>Export metrics</button>
     </aside>`;
     shield = root.getElementById("shield");
-    status = root.querySelector("output");
+    controls = root.getElementById("controls");
+    status = root.getElementById("feed-status");
+    measure = root.getElementById("measure");
+    measurements = Object.fromEntries([
+      "label-receipt", "model-decision", "model-detail", "evidence", "capture", "round-trip",
+      "queue", "batch", "lookahead", "rating-count", "label-count",
+    ].map(id => [id, root.getElementById(id)]));
     startButton = root.getElementById("start");
     observeButton = root.getElementById("observe");
     nextButton = root.getElementById("next");
     stopButton = root.getElementById("stop");
     exportButton = root.getElementById("export");
+    wantButton = root.getElementById("want");
+    skipButton = root.getElementById("skip");
     startButton.addEventListener("click", () => start("filter"));
     observeButton.addEventListener("click", () => start("observe"));
     nextButton.addEventListener("click", () => advance(session, false));
     stopButton.addEventListener("click", stop);
     exportButton.addEventListener("click", exportMetrics);
+    wantButton.addEventListener("click", () => labelCurrent("allow"));
+    skipButton.addEventListener("click", () => labelCurrent("skip"));
     document.documentElement.append(panel);
     render();
+  }
+
+  function renderMeasurements(active, current) {
+    wantButton.disabled = skipButton.disabled = !current;
+    const label = current?.userVerdict;
+    wantButton.setAttribute("aria-pressed", String(label === "allow"));
+    skipButton.setAttribute("aria-pressed", String(label === "skip"));
+    measurements["label-receipt"].setAttribute("data-label", label || "");
+    const previous = active.lastLabel;
+    const receipt = label ? `Reel ${current.index} labeled ${verdictNames[label]}`
+      : previous ? `${current ? "Unlabeled. " : ""}Last labeled Reel ${previous.index} as ${verdictNames[previous.verdict]}.`
+        : current ? "Choose a label for this Reel." : "Scroll to a Reel to label it.";
+    const sample = current?.pending ? undefined : current;
+    const verdict = verdictNames[sample?.verdict];
+    const topic = topicNames[sample?.topic];
+    const ms = value => Number.isFinite(value) ? `${value} ms` : "—";
+    let keeps = 0;
+    let skips = 0;
+    for (const row of active.rows) {
+      if (row.userVerdict === "allow") keeps++;
+      if (row.userVerdict === "skip") skips++;
+    }
+    const updates = {
+      "label-receipt": receipt,
+      "model-decision": sample?.error ? "Rating failed" : verdict ? [verdict, topic].filter(Boolean).join(" · ")
+        : current ? "Rating…" : "—",
+      "model-detail": sample?.error || reasonNames[sample?.decisionReason] || "",
+      evidence: Number.isInteger(sample?.frameCount)
+        ? `${sample.frameCount} ${sample.frameCount === 1 ? "frame" : "frames"} · ${sample.hasText ? "caption captured" : "no caption"}`
+        : "—",
+      capture: ms(sample?.captureMs),
+      "round-trip": ms(sample?.classifierMs),
+      queue: ms(sample?.serverQueueMs),
+      batch: Number.isFinite(sample?.serverModelMs)
+        ? `${ms(sample.serverModelMs)} · ${sample.batchSize || 1} Reels` : "—",
+      lookahead: `${active.mountedAhead} mounted · ${active.ready} ready`,
+      "rating-count": `${active.finished} rated · ${active.jobs} in progress`,
+      "label-count": `${keeps} keep · ${skips} skip`,
+    };
+    for (const [id, value] of Object.entries(updates)) {
+      if (measurements[id].textContent !== value) measurements[id].textContent = value;
+    }
   }
 
   function render() {
@@ -69,8 +173,14 @@
     nextButton.disabled = Boolean(active?.moving);
     exportButton.hidden = !active?.rows.length;
     let line = hint || "Start filtering or measure evidence on the regular feed.";
-    if (active) {
-      const current = active.records.get(active.currentKey);
+    const current = active?.records.get(active.currentKey);
+    controls.setAttribute("data-mode", active?.mode || "");
+    measure.hidden = active?.mode !== "observe";
+    if (active?.mode === "observe") {
+      const prefix = active.engine === "fixture" ? "Demo · " : "";
+      line = current ? `${prefix}Measuring Reel ${current.index}` : `${prefix}Waiting for a Reel in view`;
+      renderMeasurements(active, current);
+    } else if (active) {
       const count = `${Math.min(active.ready, target)}/${target} ready ahead · ${active.finished} rated`;
       const prefix = active.engine === "fixture" ? "Demo · " : "";
       const action = active.notice || (active.moving ? "Finding an approved Reel…" : "");
@@ -100,7 +210,7 @@
     }
     session = {
       mode, engine: health.engine, records: new Map(), rows: [], transitions: [],
-      controller: new AbortController(), jobs: 0, finished: 0, ready: 0,
+      controller: new AbortController(), jobs: 0, aheadJobs: 0, finished: 0, ready: 0, mountedAhead: 0,
       currentKey: "", approvedKey: "", covered: mode === "filter", moving: false, notice: "",
     };
     hint = "";
@@ -141,14 +251,32 @@
     return row;
   }
 
+  function labelCurrent(verdict) {
+    if (session?.mode !== "observe") return;
+    // Bind the click to the Reel number displayed beside the label buttons.
+    const row = session.records.get(session.currentKey);
+    if (!row) return;
+    row.userVerdict = verdict;
+    session.lastLabel = { index: row.index, verdict };
+    render();
+  }
+
+  function signatureOf(candidate) {
+    return JSON.stringify([candidate.src, candidate.poster, candidate.text]);
+  }
+
   function schedule(active, candidate, ahead) {
     const row = register(active, candidate, ahead);
-    const signature = JSON.stringify([candidate.src, candidate.poster, candidate.text]);
+    const signature = signatureOf(candidate);
     const nowReadable = !ahead && candidate.video.readyState >= 2 && !row.frameCount &&
       row.firstMeasurement?.frameCount === 0 && !row.retriedCurrent && !row.error;
     const refine = !ahead && active.mode === "filter" && active.moving && active.covered &&
       row.nativeSignature !== signature && row.verdict !== "allow" && (row.frameCount ?? 0) < 3 && !row.error;
-    if (row.signature === signature && row.promise && (row.pending || (!nowReadable && !refine))) return row.promise;
+    const observeMotion = !ahead && active.mode === "observe" && candidate.video.paused === false &&
+      row.nativeSignature !== signature && (row.frameCount ?? 0) < 3 && !row.error;
+    if (row.signature === signature && row.promise && (row.pending || (!nowReadable && !refine && !observeMotion))) {
+      return row.promise;
+    }
     if (row.pending || active.jobs >= workers) return null;
     if (nowReadable) row.retriedCurrent = true;
     row.signature = signature;
@@ -157,6 +285,7 @@
     delete row.error;
     const started = performance.now();
     active.jobs++;
+    if (ahead) active.aheadJobs++;
     const withNativePlayback = refine ? async capture => {
       const { video } = candidate;
       if (session !== active || !active.moving || !active.covered ||
@@ -176,9 +305,10 @@
       return true;
     } : undefined;
     row.promise = (async () => {
-      const evidence = await sample(candidate, active.controller.signal, withNativePlayback);
+      const isCurrent = observeMotion ? () => session === active && active.currentKey === candidate.key : undefined;
+      const evidence = await sample(candidate, active.controller.signal, withNativePlayback, isCurrent);
       if (active.controller.signal.aborted) return;
-      if (refine) row.nativeSignature = signature;
+      if (refine || observeMotion) row.nativeSignature = signature;
       const sampledAt = performance.now();
       const sampledAhead = row.firstCurrentAt === undefined;
       const result = await browser.runtime.sendMessage({
@@ -192,9 +322,11 @@
         textLength: evidence.text.length, textSource: evidence.text ? evidence.textSource : undefined,
         captureMs: Math.round(sampledAt - started),
         classifierMs: Math.round(performance.now() - sampledAt),
+        serverQueueMs: result?.queue_ms, serverModelMs: result?.model_ms, batchSize: result?.batch_size,
         evidenceBytes: new TextEncoder().encode(JSON.stringify(evidence)).length,
         verdict: result?.verdict || "uncertain", topic: result?.topic,
         decisionReason: result?.reason, score: result?.score, margin: result?.margin,
+        competingTopic: result?.competing_topic,
         textOnly: result?.text_only, visualOnly: result?.visual_only,
         aiDisclosure: result?.ai_disclosure, error: result?.error,
       });
@@ -207,16 +339,25 @@
       row.error = "Evidence capture failed.";
     }).finally(() => {
       active.jobs--;
+      if (ahead) active.aheadJobs--;
       if (!row.counted && row.verdict) { active.finished++; row.counted = true; }
       row.pending = false;
+      if (session === active && active.mode === "observe") render();
     });
     return row.promise;
   }
 
   function verified(active, candidate) {
     const row = active.records.get(candidate?.key);
-    return row?.verdict === "allow" &&
-      row.signature === JSON.stringify([candidate.src, candidate.poster, candidate.text]);
+    return row?.verdict === "allow" && row.signature === signatureOf(candidate);
+  }
+
+  function nextCandidate(active, ahead) {
+    return ahead.find(candidate => {
+      if (verified(active, candidate)) return true;
+      const row = active.records.get(candidate.key);
+      return row?.verdict === "uncertain" && row.textOnly === "allow" && row.signature === signatureOf(candidate);
+    }) || ahead[0];
   }
 
   function inspect(active) {
@@ -225,6 +366,7 @@
     const current = candidates[index];
     const ahead = index < 0 ? [] : candidates.slice(index + 1, index + 1 + windowSize);
     active.currentKey = current?.key || "";
+    active.mountedAhead = ahead.length;
     if (current) {
       const row = register(active, current, false);
       if (row.firstCurrentAt === undefined) {
@@ -237,7 +379,7 @@
     active.ready = ahead.filter(candidate => verified(active, candidate)).length;
     if (active.ready < target) {
       for (const candidate of ahead) {
-        if (active.jobs >= workers) break;
+        if (active.jobs >= workers || active.aheadJobs >= workers - 1) break;
         schedule(active, candidate, true);
       }
     }
@@ -283,7 +425,7 @@
       protect(active, state.current);
       while (session === active && performance.now() - began < 22000) {
         if (!includeCurrent || !state.current) {
-          const candidate = state.ahead.find(item => verified(active, item)) || state.ahead[0];
+          const candidate = nextCandidate(active, state.ahead);
           const from = state.current?.key;
           if (candidate) candidate.video.scrollIntoView({ block: "center", behavior: "instant" });
           else if (!state.current || !nextNative()) {
@@ -351,7 +493,7 @@
     const rows = active.rows.map(({ signature, nativeSignature, promise, firstAt, firstCurrentAt, counted, ...row }) => ({
       ...row, msUntilCurrent: firstCurrentAt === undefined ? null : Math.round(firstCurrentAt - firstAt),
     }));
-    const blob = new Blob([JSON.stringify({ version: 1, mode, engine, rows, transitions }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ version: 2, mode, engine, rows, transitions }, null, 2)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);

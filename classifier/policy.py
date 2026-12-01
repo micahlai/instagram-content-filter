@@ -22,19 +22,27 @@ DISCLOSURE = re.compile(
 )
 
 
-def verdict(scores, minimum, margin):
+def topic_comparison(scores):
     if not scores:
-        return "uncertain", None
-    ranked = sorted(scores, key=scores.get, reverse=True)
-    topic = ranked[0]
-    if scores[topic] < minimum or scores[topic] - scores[ranked[1]] < margin:
-        return "uncertain", topic
-    return ("allow" if topic in DESIRED else "skip"), topic
+        return None, None, None, None
+    topic = max(scores, key=scores.get)
+    # Two wanted topics can agree that a Reel belongs in the feed.
+    opposition = (key for key in scores if (key in DESIRED) != (topic in DESIRED))
+    competing = max(opposition, key=scores.get, default=None)
+    margin = scores[topic] - scores[competing] if competing is not None else None
+    return topic, scores[topic], competing, margin
+
+
+def verdict(scores, minimum, required_margin):
+    topic, score, _, margin = topic_comparison(scores)
+    if score is None or score < minimum or margin is None or margin < required_margin:
+        return "uncertain"
+    return "allow" if topic in DESIRED else "skip"
 
 
 def response(visual, caption, disclosure, actual_frames):
-    text_only, _ = verdict(caption, 0.32, 0.035)
-    visual_only, _ = verdict(visual, 0.18, 0.018)
+    text_only = verdict(caption, 0.32, 0.035)
+    visual_only = verdict(visual, 0.18, 0.018)
     if disclosure:
         return {"verdict": "skip", "topic": "ai_disclosure", "text_only": "skip",
                 "visual_only": visual_only, "ai_disclosure": True, "reason": "ai_disclosure"}
@@ -45,22 +53,25 @@ def response(visual, caption, disclosure, actual_frames):
             baseline = sum(scores.values()) / len(scores)
             for topic, score in scores.items():
                 combined[topic] += weight * (score - baseline)
-    full, topic = verdict(combined, 0.014, 0.014)
-    ranked = sorted(combined.values(), reverse=True)
-    score = ranked[0] if ranked else None
-    margin = ranked[0] - ranked[1] if ranked else None
+    topic, score, competing, margin = topic_comparison(combined)
+    full = "uncertain"
     if not actual_frames:
-        full = "uncertain"
         reason = "no_video_frame"
     elif score is None or score < 0.014:
         reason = "low_score"
-    elif margin < 0.014:
-        reason = "close_topics"
+    elif margin is None or margin < 0.014:
+        # A strong caption can resolve a close match when the frames do not
+        # independently favor a topic outside the user's interests.
+        if topic in DESIRED and text_only == "allow" and visual_only == "uncertain":
+            full, reason = "allow", "caption_supported_topic"
+        else:
+            reason = "close_topics"
     else:
+        full = "allow" if topic in DESIRED else "skip"
         reason = "desired_topic" if full == "allow" else "other_topic"
     return {"verdict": full, "topic": topic, "text_only": text_only,
             "visual_only": visual_only, "ai_disclosure": False, "reason": reason,
-            "score": score, "margin": margin}
+            "score": score, "margin": margin, "competing_topic": competing}
 
 
 class MobileClassifier:
@@ -75,6 +86,8 @@ class MobileClassifier:
         self.image = Image
         self.image_ops = ImageOps
         self.device = os.getenv("REELS_FILTER_DEVICE", "cpu")
+        if self.device == "cpu":
+            torch.set_num_threads(int(os.getenv("REELS_FILTER_CPU_THREADS", "1")))
         self.model, _, self.transform = open_clip.create_model_and_transforms(
             MODEL, pretrained="datacompdr", device=self.device,
         )
@@ -93,31 +106,65 @@ class MobileClassifier:
         return {topic: max(value for label, value in zip(self.labels, values) if label == topic) for topic in TOPICS}
 
     def classify(self, evidence):
-        frames, poster, text = evidence
-        visual, caption = {}, {}
+        result = self.classify_batch([evidence])[0]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def classify_batch(self, items):
+        images, snippets, groups = [], [], []
+        for frames, poster, text in items:
+            try:
+                reel_images = [self.decode_image(encoded) for encoded in frames or ([poster] if poster else [])]
+            except (OSError, ValueError) as error:
+                groups.append(error)
+                continue
+            except self.image.DecompressionBombError:
+                groups.append(ValueError("Image dimensions exceed evidence limit"))
+                continue
+            reel_snippets = [text[offset:offset + 180] for offset in range(0, min(len(text), 720), 180)]
+            groups.append((len(reel_images), len(reel_snippets), bool(DISCLOSURE.search(text)), bool(frames)))
+            images.extend(reel_images)
+            snippets.extend(reel_snippets)
         with self.torch.inference_mode():
-            if frames or poster:
-                tensors = []
-                for encoded in frames or [poster]:
-                    jpeg = base64.b64decode(encoded.split(",", 1)[1], validate=True)
-                    with self.image.open(io.BytesIO(jpeg), formats=["JPEG"]) as image:
-                        if max(image.size) > 384:
-                            raise ValueError("Image dimensions exceed evidence limit")
-                        padded = self.image_ops.pad(image.convert("RGB"), (384, 384), color=(105, 105, 105))
-                        tensors.append(self.transform(padded))
-                inputs = self.torch.stack(tensors).to(self.device)
+            image_scores = None
+            if images:
+                inputs = self.torch.stack(images).to(self.device)
                 vectors = self.torch.nn.functional.normalize(self.model.encode_image(inputs).float())
-                visual = self.reduce_scores(vectors @ self.prompts.T)
-            if text:
-                snippets = [text[offset:offset + 180] for offset in range(0, min(len(text), 720), 180)]
-                caption = self.reduce_scores(self.embed_text(snippets) @ self.prompts.T)
-        return response(visual, caption, bool(DISCLOSURE.search(text)), bool(frames))
+                image_scores = (vectors @ self.prompts.T).cpu()
+            text_scores = (self.embed_text(snippets) @ self.prompts.T).cpu() if snippets else None
+
+        image_offset = text_offset = 0
+        results = []
+        for group in groups:
+            if isinstance(group, Exception):
+                results.append(group)
+                continue
+            frame_count, text_count, disclosure, actual_frames = group
+            next_image = image_offset + frame_count
+            next_text = text_offset + text_count
+            visual = self.reduce_scores(image_scores[image_offset:next_image]) if frame_count else {}
+            caption = self.reduce_scores(text_scores[text_offset:next_text]) if text_count else {}
+            results.append(response(visual, caption, disclosure, actual_frames))
+            image_offset, text_offset = next_image, next_text
+        return results
+
+    def decode_image(self, encoded):
+        jpeg = base64.b64decode(encoded.split(",", 1)[1], validate=True)
+        with self.image.open(io.BytesIO(jpeg), formats=["JPEG"]) as image:
+            if max(image.size) > 384:
+                raise ValueError("Image dimensions exceed evidence limit")
+            padded = self.image_ops.pad(image.convert("RGB"), (384, 384), color=(105, 105, 105))
+            return self.transform(padded)
 
 
 class FixtureClassifier:
     """Returns known fixture decisions and requires that frame capture actually works."""
 
     name = "fixture"
+
+    def classify_batch(self, items):
+        return [self.classify(evidence) for evidence in items]
 
     def classify(self, evidence):
         frames, _, text = evidence

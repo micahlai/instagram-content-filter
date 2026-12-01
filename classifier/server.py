@@ -5,6 +5,9 @@ import json
 import re
 import sys
 import threading
+import time
+from collections import deque
+from concurrent.futures import Future
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,11 +35,79 @@ def parse_evidence(raw):
     return frames, poster, text
 
 
+class BatchClassifier:
+    def __init__(self, classifier, batch_size=4, wait_seconds=0.02):
+        self.classifier = classifier
+        self.batch_size = batch_size
+        self.wait_seconds = wait_seconds
+        self.pending = deque()
+        self.condition = threading.Condition()
+        self.closed = False
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def classify(self, evidence):
+        result = Future()
+        with self.condition:
+            if self.closed or len(self.pending) >= 16:
+                raise RuntimeError("Classifier queue unavailable")
+            self.pending.append((time.perf_counter(), evidence, result))
+            self.condition.notify()
+        try:
+            return result.result(timeout=10)
+        except TimeoutError:
+            result.cancel()
+            raise
+
+    def run(self):
+        while True:
+            with self.condition:
+                self.condition.wait_for(lambda: self.pending or self.closed)
+                if not self.pending:
+                    return
+                self.condition.wait_for(lambda: len(self.pending) >= self.batch_size or self.closed,
+                                        timeout=self.wait_seconds)
+                batch = [self.pending.popleft() for _ in range(min(len(self.pending), self.batch_size))]
+            batch = [entry for entry in batch if entry[2].set_running_or_notify_cancel()]
+            if not batch:
+                continue
+            started = time.perf_counter()
+            try:
+                predictions = self.classifier.classify_batch([evidence for _, evidence, _ in batch])
+                if len(predictions) != len(batch):
+                    raise RuntimeError("Classifier returned the wrong number of results")
+            except Exception as error:
+                predictions = [error] * len(batch)
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
+            for (submitted, _, future), prediction in zip(batch, predictions):
+                if isinstance(prediction, Exception):
+                    future.set_exception(prediction)
+                else:
+                    future.set_result({
+                        **prediction,
+                        "batch_size": len(batch),
+                        "queue_ms": round((started - submitted) * 1000),
+                        "model_ms": elapsed_ms,
+                    })
+
+    def close(self):
+        with self.condition:
+            self.closed = True
+            self.condition.notify_all()
+        self.thread.join(timeout=10)
+
+
 class Server(ThreadingHTTPServer):
     def __init__(self, classifier):
         self.classifier = classifier
-        self.model_lock = threading.Lock()
+        self.batch_classifier = None
         super().__init__((HOST, PORT), Handler)
+        self.batch_classifier = BatchClassifier(classifier)
+
+    def server_close(self):
+        super().server_close()
+        if self.batch_classifier is not None:
+            self.batch_classifier.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -106,8 +177,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= MAX_REQUEST:
                 raise ValueError("Request too large or empty")
             evidence = parse_evidence(self.rfile.read(length))
-            with self.server.model_lock:
-                result = self.server.classifier.classify(evidence)
+            result = self.server.batch_classifier.classify(evidence)
         except (ValueError, OSError):
             self.json_response(HTTPStatus.BAD_REQUEST, {"error": "Invalid evidence"})
             return
