@@ -4,6 +4,8 @@ dist/
 /ios/
 /android/
 .venv/
+/.venv-gpu/
+/compute-device.txt
 data/
 .env*
 *.jsonl

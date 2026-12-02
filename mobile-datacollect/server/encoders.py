@@ -18,8 +18,9 @@ class Encoders:
 
         self.torch = torch
         self.device = os.getenv("COLLECTION_DEVICE", "cpu")
-        if self.device == "cpu":
-            torch.set_num_threads(int(os.getenv("COLLECTION_CPU_THREADS", "2")))
+        torch.set_num_threads(int(os.getenv("COLLECTION_CPU_THREADS", "2")))
+        if self.device.startswith("cuda") and not torch.cuda.is_available():
+            raise RuntimeError("CUDA was selected but is unavailable to PyTorch")
         self.clip, _, self.transform = open_clip.create_model_and_transforms(
             CLIP_MODEL, pretrained=CLIP_CHECKPOINT, device=self.device
         )

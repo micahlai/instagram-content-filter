@@ -229,7 +229,8 @@ def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
     def dispatch(environ, start):
         path, method = environ.get("PATH_INFO"), environ.get("REQUEST_METHOD")
         if path == "/health" and method == "GET":
-            return response(start, "200 OK", status="ok", clip=CLIP_MODEL, clap=CLAP_MODEL)
+            return response(start, "200 OK", status="ok", clip=CLIP_MODEL, clap=CLAP_MODEL,
+                            device=getattr(models, "device", "cpu"))
         if method == "POST" and path in ("/v1/enrollment/challenge", "/v1/enrollment/complete"):
             return enroll(path, environ, start)
         if path not in ("/v1/invite", "/v1/ratings") or method != "POST":

@@ -47,7 +47,9 @@ Validated submissions go to `POST /v1/ratings`. Export the dataset to JSON Lines
 
 The Windows launcher runs Waitress on `127.0.0.1:8090`. Keep `server/`, `start-windows.ps1`, the Python `.venv`, and the `data/`, `cache/`, `secrets/`, and `logs/` folders together. Before starting, create `cache/tmp/` and `secrets/invite-code.txt`. Restrict the invite file to operators.
 
-Install CPU PyTorch and then `server/requirements.txt` in the virtual environment. With `HF_HOME` set to the deployment's `cache/huggingface`, load the models once by running `python -c "from server.encoders import Encoders; Encoders()"` from the deployment directory. The launcher uses the cached models and writes the database to `data/ratings.sqlite3`. Operate the homelab's on-demand task with `Start-ScheduledTask -TaskName ReelRatingsCollector` or `Stop-ScheduledTask -TaskName ReelRatingsCollector`.
+The launcher uses CPU PyTorch in `.venv` by default. For GPU inference, install matching CUDA builds of PyTorch and torchvision and `server/requirements.txt` in `.venv-gpu`. Verify `torch.cuda.is_available()` there, set `compute-device.txt` to `cuda`, and restart the collector. `GET /health` reports the active device. Set the file to `cpu` and restart to return to the original environment.
+
+With `HF_HOME` set to the deployment's `cache/huggingface`, load the models once by running `python -c "from server.encoders import Encoders; Encoders()"` from the deployment directory. The launcher uses the cached models and writes the database to `data/ratings.sqlite3`. Operate the homelab's on-demand task with `Start-ScheduledTask -TaskName ReelRatingsCollector` or `Stop-ScheduledTask -TaskName ReelRatingsCollector`.
 
 For a private mobile build, set `EXPO_PUBLIC_COLLECTION_ORIGIN` to the node's Tailscale Serve HTTPS origin. TestFlight users outside the tailnet need a public HTTPS origin. If using a custom hostname, configure the public ingress and its certificate before pointing DNS at the provider's target.
 
