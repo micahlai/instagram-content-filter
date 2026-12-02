@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Reel Ratings",
+    "slug": "reel-ratings",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "bundleIdentifier": "com.micahlai.reelratings",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.micahlai.reelratings"
+    },
+    "plugins": [
+      "./withIosPodMinimum"
+    ]
+  }
+}

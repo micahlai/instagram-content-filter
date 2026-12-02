@@ -1,0 +1,13 @@
+{
+  "build": {
+    "pilot": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "image": "sdk-56"
+      }
+    }
+  }
+}
