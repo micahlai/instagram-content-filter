@@ -32,7 +32,27 @@ def parse_evidence(raw):
     for image in frames + ([poster] if poster else []):
         if not isinstance(image, str) or len(image) > 150_000 or not JPEG.fullmatch(image):
             raise ValueError("Invalid JPEG data URL")
-    return frames, poster, text
+    if "rules" not in body:
+        return frames, poster, text
+    rules = body["rules"]
+    if not isinstance(rules, dict) or rules.get("strength") not in ("standard", "strict"):
+        raise ValueError("Invalid filter rules")
+    lists = []
+    for name in ("include", "block"):
+        phrases = rules.get(name)
+        max_text, max_topics = (2500, 300) if name == "block" else (500, 250)
+        if (not isinstance(phrases, list) or len(phrases) > max_topics
+                or not all(isinstance(item, str) and 0 < len(item.strip()) <= 500 for item in phrases)
+                or sum(map(len, phrases)) > max_text):
+            raise ValueError("Invalid filter topics")
+        lists.append(tuple(item.strip().casefold() for item in phrases))
+    preset = rules.get("presetBlock", [])
+    if not isinstance(preset, list) or len(preset) > 100 or not all(
+            isinstance(item, str) and item.strip().casefold() in lists[1] for item in preset):
+        raise ValueError("Invalid preset block topics")
+    normalized = tuple(dict.fromkeys(item.strip().casefold() for item in preset))
+    profile = (*lists, rules["strength"])
+    return frames, poster, text, (*profile, normalized) if normalized else profile
 
 
 class BatchClassifier:

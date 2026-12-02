@@ -49,4 +49,16 @@ See [the project plan](docs/project-plan.md) for the decision gates and iOS and 
 
 ## Mobile app
 
-The Expo app in `mobile/` runs a local Reels demo with story and message entry points, a controlled Reels feed, and its own settings. See the [mobile implementation and release plan](docs/project-plan.md#native-mobile-implementation-and-release) for iOS simulator checks and the App Store and Google Play milestones.
+The Expo app in `mobile/` opens Instagram directly and includes a local Reels demo with story and message entry points, a controlled Reels feed, and its own settings. See the [mobile implementation and release plan](docs/project-plan.md#native-mobile-implementation-and-release) for iOS simulator checks and the App Store and Google Play milestones.
+
+To use MobileCLIP in the iOS simulator, start `python classifier/server.py` from the repo root with the classifier environment active. In another terminal, run `EXPO_PUBLIC_REELS_DEMO=1 EXPO_PUBLIC_REELS_CLASSIFIER=local npx expo start --go --ios` from `mobile/`. The simulator sends bundled sample frames and captions to the loopback server. Fixture mode matches the configured phrases against its captions when the local classifier switch is omitted. The local classifier switch is for development builds.
+
+In **Reels settings**, enter comma-separated words or descriptions under **Include topics** and **Block topics**. Any matching block topic takes priority. With include topics configured, a Reel must match at least one. Live ML can use sampled frames or caption text. Choose optional categories under **Common things to block** to add specific visual and caption descriptions alongside your custom rules. Empty lists and no checked categories bypass the classifier. Older classifier processes should be restarted after this update.
+
+### Live Instagram on iOS
+
+Run `npx expo start --go --ios` from `mobile/`. The app opens Instagram’s official mobile website directly as its main screen. Use Instagram’s own sign-in page. External top-level navigation and new windows are blocked in this build, so an account flow that needs either may stop.
+
+Open **Reels settings** above Instagram to configure the Reel limit, cooldown, and ML filter independently. Each feed Reel restarts the limit reset timer. Your full allowance returns after the configured break from the feed. Opening the Reels feed applies the controls automatically. A Reel opened at an individual share link plays normally, and an upward swipe switches to the controlled feed. Native feature handling depends on Instagram’s current mobile web routes and player.
+
+Start `python classifier/server.py` on the Mac to use the ML filter in the simulator. The WebView sends only sampled Reel frames and caption text to the app, which forwards them to the loopback classifier. With ML filtering disabled, the cap and cooldown work without the server. To exercise the controls against the local fixture, start Expo with `EXPO_PUBLIC_REELS_DEMO=1 npx expo start --go --ios`.

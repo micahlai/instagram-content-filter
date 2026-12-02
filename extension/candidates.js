@@ -42,7 +42,7 @@ const ReelCandidates = (() => {
       const text = (explicitCaption?.textContent || card.innerText || video.getAttribute("aria-label") || "")
         .split("\n").map(line => line.trim())
         .filter(line => explicitCaption ? line.length > 0 : line.length > 12).join("\n").slice(0, 1200);
-      candidates.push({ key, video, src, poster, text, textSource, rect });
+      candidates.push({ key, permalink: linkId ? `/reel/${linkId}/` : "", video, src, poster, text, textSource, rect });
     }
     return candidates.sort((a, b) => a.rect.top - b.rect.top)
       .filter((candidate, index, sorted) => sorted.findIndex(other => other.key === candidate.key) === index);
@@ -226,20 +226,29 @@ const ReelCandidates = (() => {
     return { text, textSource: candidate.textSource, frames, poster: image, issues };
   }
 
-  function nextNative() {
-    // The page may mount its next Reel only after the current card scrolls.
+  function nextNative(direction = 1) {
     const videos = discover();
     const active = videos[currentIndex(videos)]?.video;
+    // Scroll-snap can apply on a later frame. Check remaining room before requesting the move.
     for (let node = active?.parentElement; node && node !== document.body; node = node.parentElement) {
-      if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 4) {
-        const before = node.scrollTop;
-        node.scrollBy({ top: node.clientHeight, behavior: "instant" });
-        if (node.scrollTop > before + 4) return true;
+      const room = direction > 0 ? node.scrollHeight - node.clientHeight - node.scrollTop : node.scrollTop;
+      if (room > 4 && /auto|scroll|hidden/.test(getComputedStyle(node).overflowY)) {
+        node.scrollBy({ top: direction * node.clientHeight, behavior: "instant" });
+        return true;
       }
     }
-    const before = window.scrollY;
-    window.scrollBy({ top: innerHeight, behavior: "instant" });
-    return window.scrollY > before + 4;
+    const page = document.scrollingElement;
+    const room = page && (direction > 0 ? page.scrollHeight - page.clientHeight - page.scrollTop : page.scrollTop);
+    if (room > 4) {
+      window.scrollBy({ top: direction * innerHeight, behavior: "instant" });
+      return true;
+    }
+    const label = direction > 0 ? "next reel" : "previous reel";
+    const arrow = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')]
+      .find(button => button.getAttribute("aria-label")?.toLowerCase() === label && button.getClientRects().length);
+    if (!arrow) return false;
+    arrow.click();
+    return true;
   }
 
   return { discover, currentIndex, sample, nextNative };

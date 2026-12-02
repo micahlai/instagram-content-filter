@@ -9,7 +9,7 @@
   "content_scripts": [{
     "matches": ["https://www.instagram.com/*", "http://127.0.0.1/fixture/*"],
     "css": ["filter.css"],
-    "js": ["candidates.js", "filter.js"],
+    "js": ["candidates.js", "block-categories.js", "filter.js"],
     "run_at": "document_idle"
   }]
 }

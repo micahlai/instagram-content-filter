@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "classifier"))
-from policy import TOPICS, FixtureClassifier, response
+from policy import TOPICS, FixtureClassifier, custom_response, response
 from server import BatchClassifier, Handler, parse_evidence
 
 
@@ -121,3 +121,33 @@ class ClassifierTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CustomRulesTest(unittest.TestCase):
+    def test_visual_and_caption_can_each_match_and_blocks_win(self):
+        rules = (("charcoal", "hiking"), ("giveaway",), "standard")
+        self.assertEqual(custom_response(rules, "", {"hiking": .30}, {})["verdict"], "allow")
+        self.assertEqual(custom_response(rules, "", {}, {"charcoal": .38})["verdict"], "allow")
+        self.assertEqual(custom_response(rules, "Charcoal giveaway", {}, {})["reason"], "block_match")
+        self.assertEqual(custom_response(rules, "Something else", {}, {})["verdict"], "skip")
+
+    def test_strength_and_empty_rules(self):
+        self.assertEqual(custom_response((("art",), (), "strict"), "", {"art": .23}, {})["verdict"], "skip")
+        self.assertEqual(custom_response((("art",), (), "strict"), "Art study", {}, {})["verdict"], "allow")
+        self.assertEqual(custom_response(((), (), "standard"), "made with AI", {}, {})["verdict"], "allow")
+        self.assertEqual(custom_response(((), ("prank",), "standard"), "An ordinary post", {}, {})["verdict"], "allow")
+
+    def test_parser_preserves_the_selected_topics(self):
+        body = {"frames": [], "poster": "", "text": "", "rules": {
+            "include": ["  Hiking  "], "block": ["Spam"], "strength": "strict",
+        }}
+        self.assertEqual(parse_evidence(json.dumps(body))[3], (("hiking",), ("spam",), "strict"))
+
+    def test_preset_needs_strong_evidence_against_an_ordinary_clip(self):
+        topic = "split-screen gameplay"
+        rules = ((), (topic,), "standard", (topic,))
+        self.assertEqual(custom_response(rules, "", {topic: .23}, {})["verdict"], "allow")
+        self.assertEqual(custom_response(rules, "", {topic: .30, "@ordinary": .29}, {})["verdict"], "allow")
+        self.assertEqual(custom_response(rules, "", {topic: .36, "@ordinary": .28}, {})["verdict"], "skip")
+        self.assertEqual(custom_response(rules, "Split-screen gameplay in this Reel", {}, {})["verdict"], "skip")
+        self.assertEqual(custom_response(rules[:3], "", {topic: .23}, {})["verdict"], "skip")

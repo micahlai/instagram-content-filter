@@ -5,6 +5,7 @@ import io
 import os
 import re
 from collections import defaultdict
+from functools import lru_cache
 
 MODEL = "MobileCLIP-S2"
 TOPICS = {
@@ -74,6 +75,45 @@ def response(visual, caption, disclosure, actual_frames):
             "score": score, "margin": margin, "competing_topic": competing}
 
 
+NEUTRAL_PROMPTS = {
+    "@ordinary": "an ordinary short video of an everyday scene",
+    "@person": "a person talking to the camera about a subject",
+    "@hobby": "a tutorial or a person doing a hobby",
+    "@footage": "ordinary footage of a place, object, or everyday activity",
+}
+
+
+def custom_response(rules, text, visual, caption):
+    include, block, strength, *preset_rules = rules
+    preset = set(preset_rules[0]) if preset_rules else set()
+    video_min, caption_min = (0.26, 0.40) if strength == "strict" else (0.21, 0.34)
+    normalized = text.casefold()
+
+    def matches(topic):
+        return topic in normalized or visual.get(topic, -1) >= video_min or caption.get(topic, -1) >= caption_min
+
+    neutral_visual = max((visual.get(key, -1) for key in NEUTRAL_PROMPTS), default=-1)
+    neutral_caption = max((caption.get(key, -1) for key in NEUTRAL_PROMPTS), default=-1)
+    preset_video = max(video_min + .085, neutral_visual + .035)
+    preset_caption = max(caption_min + .07, neutral_caption + .05)
+
+    def blocks(topic):
+        if topic not in preset:
+            return matches(topic)
+        return (topic in normalized or visual.get(topic, -1) >= preset_video
+                or caption.get(topic, -1) >= preset_caption)
+
+    blocked = next((topic for topic in block if blocks(topic)), None)
+    included = next((topic for topic in include if matches(topic)), None)
+    accepted = blocked is None and (not include or included is not None)
+    return {
+        "profile": "custom", "preset_calibration": bool(preset),
+        "verdict": "allow" if accepted else "skip",
+        "topic": blocked or included,
+        "reason": "block_match" if blocked else "include_match" if included else "no_include_match" if include else "no_block_match",
+    }
+
+
 class MobileClassifier:
     name = MODEL
 
@@ -111,7 +151,35 @@ class MobileClassifier:
             raise result
         return result
 
+    @lru_cache(maxsize=8)
+    def custom_prompts(self, topics):
+        return self.embed_text([NEUTRAL_PROMPTS.get(topic, f"a video about {topic}") for topic in topics])
+
     def classify_batch(self, items):
+        by_rules = defaultdict(list)
+        for index, evidence in enumerate(items):
+            rules = evidence[3] if len(evidence) == 4 else None
+            by_rules[rules].append((index, evidence[:3]))
+        results = [None] * len(items)
+        for rules, jobs in by_rules.items():
+            predictions = self.classify_group([evidence for _, evidence in jobs], rules)
+            for (index, _), prediction in zip(jobs, predictions):
+                results[index] = prediction
+        return results
+
+    def classify_group(self, items, rules):
+        topics = tuple(dict.fromkeys((*rules[0], *rules[1]))) if rules is not None else ()
+        if rules is not None and not topics:
+            return [custom_response(rules, text, {}, {}) for _, _, text in items]
+        if rules is not None and len(rules) == 4:
+            topics += tuple(key for key in NEUTRAL_PROMPTS if key not in topics)
+        prompts = self.custom_prompts(topics) if topics else self.prompts
+
+        def scores(similarities):
+            if rules is None:
+                return self.reduce_scores(similarities)
+            return dict(zip(topics, similarities.amax(dim=0).tolist()))
+
         images, snippets, groups = [], [], []
         for frames, poster, text in items:
             try:
@@ -123,7 +191,7 @@ class MobileClassifier:
                 groups.append(ValueError("Image dimensions exceed evidence limit"))
                 continue
             reel_snippets = [text[offset:offset + 180] for offset in range(0, min(len(text), 720), 180)]
-            groups.append((len(reel_images), len(reel_snippets), bool(DISCLOSURE.search(text)), bool(frames)))
+            groups.append((len(reel_images), len(reel_snippets), text, bool(frames)))
             images.extend(reel_images)
             snippets.extend(reel_snippets)
         with self.torch.inference_mode():
@@ -131,8 +199,8 @@ class MobileClassifier:
             if images:
                 inputs = self.torch.stack(images).to(self.device)
                 vectors = self.torch.nn.functional.normalize(self.model.encode_image(inputs).float())
-                image_scores = (vectors @ self.prompts.T).cpu()
-            text_scores = (self.embed_text(snippets) @ self.prompts.T).cpu() if snippets else None
+                image_scores = (vectors @ prompts.T).cpu()
+            text_scores = (self.embed_text(snippets) @ prompts.T).cpu() if snippets else None
 
         image_offset = text_offset = 0
         results = []
@@ -140,12 +208,13 @@ class MobileClassifier:
             if isinstance(group, Exception):
                 results.append(group)
                 continue
-            frame_count, text_count, disclosure, actual_frames = group
+            frame_count, text_count, text, actual_frames = group
             next_image = image_offset + frame_count
             next_text = text_offset + text_count
-            visual = self.reduce_scores(image_scores[image_offset:next_image]) if frame_count else {}
-            caption = self.reduce_scores(text_scores[text_offset:next_text]) if text_count else {}
-            results.append(response(visual, caption, disclosure, actual_frames))
+            visual = scores(image_scores[image_offset:next_image]) if frame_count else {}
+            caption = scores(text_scores[text_offset:next_text]) if text_count else {}
+            results.append(response(visual, caption, bool(DISCLOSURE.search(text)), actual_frames)
+                           if rules is None else custom_response(rules, text, visual, caption))
             image_offset, text_offset = next_image, next_text
         return results
 
@@ -167,6 +236,8 @@ class FixtureClassifier:
         return [self.classify(evidence) for evidence in items]
 
     def classify(self, evidence):
+        if len(evidence) == 4:
+            return custom_response(evidence[3], evidence[2], {}, {})
         frames, _, text = evidence
         match = re.search(r"\bfixture (art|filmmaking|faith|low_value)\b", text)
         topic = match[1] if match else None
