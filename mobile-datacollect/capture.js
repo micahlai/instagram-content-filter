@@ -71,7 +71,8 @@
     const src = mediaUrl(video);
     let evidence = byVideo.get(video);
     if (!evidence || evidence.src !== src) {
-      evidence = { src, frames: new Map(), audioStatus: 'unavailable', tried: false, millis: null };
+      evidence = { src, frames: new Map(), audioStatus: 'unavailable', tried: false, millis: null,
+        seekIssue: null, playbackIssue: null, audioIssue: null };
     }
     byVideo.delete(video);
     byVideo.set(video, evidence);
@@ -81,7 +82,11 @@
 
   function addFrame(evidence, video, fraction, source) {
     const { videoWidth, videoHeight, currentTime, duration } = video;
-    if (video.readyState < 2 || !videoWidth || !videoHeight || !Number.isFinite(currentTime)) return;
+    const issue = source === 'seek' ? 'seekIssue' : 'playbackIssue';
+    if (video.readyState < 2 || !videoWidth || !videoHeight || !Number.isFinite(currentTime)) {
+      evidence[issue] = 'frame_not_ready';
+      return;
+    }
     const previous = evidence.frames.get(fraction);
     const error = Math.abs(currentTime - duration * fraction);
     if (previous?.source === 'seek' || (previous && source === 'playback' && previous.error <= error)) return;
@@ -94,14 +99,19 @@
       const jpeg = canvas.toDataURL('image/jpeg', 0.72).split(',')[1];
       if (jpeg && jpeg.length <= 133_332) {
         evidence.frames.set(fraction, { fraction, seconds: Number(currentTime.toFixed(3)), source, jpeg, error });
+      } else {
+        evidence[issue] = jpeg ? 'frame_too_large' : 'canvas_empty';
       }
-    } catch {
-      // An opaque video source can still be rated.
+    } catch (error) {
+      evidence[issue] = error?.name === 'SecurityError' ? 'canvas_security' : 'canvas_failed';
     }
   }
 
   function playbackSample(video, evidence) {
-    if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 2) return;
+    if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState < 2) {
+      evidence.playbackIssue ??= 'frame_not_ready';
+      return;
+    }
     const position = video.currentTime / video.duration;
     const closest = points.reduce((a, b) => Math.abs(position - a) <= Math.abs(position - b) ? a : b);
     if (evidence.frames.size === 0 || Math.abs(video.currentTime - video.duration * closest) <= 0.4) {
@@ -111,44 +121,56 @@
 
   function mediaEvent(video, event, signal, milliseconds) {
     return new Promise((resolve, reject) => {
-      const finish = success => {
+      const finish = issue => {
         clearTimeout(timer);
         video.removeEventListener(event, ready);
         video.removeEventListener('error', failed);
-        signal.removeEventListener('abort', failed);
-        if (success) resolve(); else reject(new Error('Media unavailable'));
+        signal.removeEventListener('abort', aborted);
+        if (issue) reject(new Error(issue)); else resolve();
       };
-      const ready = () => finish(true);
-      const failed = () => finish(false);
-      const timer = setTimeout(failed, milliseconds);
+      const ready = () => finish();
+      const failed = () => finish('media_error');
+      const aborted = () => finish('capture_aborted');
+      const timer = setTimeout(() => finish(event + '_timeout'), milliseconds);
       video.addEventListener(event, ready, { once: true });
       video.addEventListener('error', failed, { once: true });
-      signal.addEventListener('abort', failed, { once: true });
-      if (signal.aborted) failed();
+      signal.addEventListener('abort', aborted, { once: true });
+      if (signal.aborted) aborted();
     });
   }
 
   async function seekFrames(src, evidence, signal) {
     const copy = document.createElement('video');
-    copy.crossOrigin = 'anonymous';
+    if (!src.startsWith('blob:')) copy.crossOrigin = 'anonymous';
     copy.preload = 'auto';
     copy.playsInline = true;
     copy.muted = true;
     try {
       const loaded = mediaEvent(copy, 'loadedmetadata', signal, 1800);
-      copy.src = src;
+      try { copy.src = src; } catch { void loaded.catch(() => {}); throw new Error('media_error'); }
       await loaded;
-      if (!Number.isFinite(copy.duration) || copy.duration <= 0) return;
-      for (const fraction of points) {
-        const target = Math.min(copy.duration * fraction, Math.max(0, copy.duration - 0.05));
-        if (Math.abs(copy.currentTime - target) > 0.01) {
-          const seek = mediaEvent(copy, 'seeked', signal, 950);
-          copy.currentTime = target;
-          await seek;
-        }
-        if (copy.readyState < 2) await mediaEvent(copy, 'loadeddata', signal, 650);
-        addFrame(evidence, copy, fraction, 'seek');
+      if (!Number.isFinite(copy.duration) || copy.duration <= 0) {
+        evidence.seekIssue = 'duration_unavailable';
+        return;
       }
+      for (const fraction of points) {
+        if (signal.aborted || copy.error) break;
+        const target = Math.min(copy.duration * fraction, Math.max(0, copy.duration - 0.05));
+        try {
+          if (Math.abs(copy.currentTime - target) > 0.01) {
+            try { copy.currentTime = target; } catch { throw new Error('seek_failed'); }
+            await mediaEvent(copy, 'seeked', signal, 950);
+          }
+          if (copy.readyState < 2) await mediaEvent(copy, 'loadeddata', signal, 650);
+          addFrame(evidence, copy, fraction, 'seek');
+        } catch (error) {
+          evidence.seekIssue = ['seeked_timeout', 'loadeddata_timeout', 'media_error', 'capture_aborted']
+            .includes(error?.message) ? error.message : 'seek_failed';
+        }
+      }
+    } catch (error) {
+      evidence.seekIssue = ['loadedmetadata_timeout', 'capture_aborted'].includes(error?.message)
+        ? error.message : 'media_error';
     } finally {
       copy.removeAttribute('src');
       copy.load();
@@ -212,13 +234,28 @@
     return btoa(binary);
   }
 
-  async function captureAudio(src, evidence, signal) {
-    const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!Context) return;
-    evidence.audioStatus = 'pending';
+  async function readMedia(src, evidence, signal) {
+    let stage = 'audio_fetch';
     try {
       const response = await fetch(src, { credentials: 'omit', redirect: 'error', signal });
-      const media = await readBounded(response, 8 * 1024 * 1024);
+      stage = 'audio_read';
+      const bytes = await readBounded(response, 8 * 1024 * 1024);
+      const contentType = response.headers.get('content-type')?.split(';')[0].trim() || '';
+      return { bytes, type: /^(video|audio)\/[\w.+-]+$/i.test(contentType) ? contentType : 'video/mp4' };
+    } catch {
+      evidence.audioIssue = signal.aborted ? 'capture_aborted' : stage;
+      return null;
+    }
+  }
+
+  async function decodeAudio(media, evidence, signal) {
+    const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Context) {
+      evidence.audioIssue = 'audio_api_unavailable';
+      evidence.audioStatus = 'unavailable';
+      return;
+    }
+    try {
       const decoder = new Context(1, 16000, 16000);
       const decoded = await decoder.decodeAudioData(media);
       if (!decoded.length || decoded.sampleRate !== 16000) throw new Error('Audio unavailable');
@@ -230,6 +267,26 @@
       evidence.audioStart = 0;
     } catch {
       evidence.audioStatus = 'unreadable';
+      evidence.audioIssue = signal.aborted ? 'capture_aborted' : 'audio_decode';
+    }
+  }
+
+  async function captureFrames(src, media, evidence, signal) {
+    let copyUrl;
+    try {
+      if (media && typeof Blob === 'function' && typeof URL.createObjectURL === 'function') {
+        if (!media.type.startsWith('audio/')) {
+          copyUrl = URL.createObjectURL(new Blob([media.bytes], { type: media.type }));
+          evidence.frameInput = 'local_blob';
+          await seekFrames(copyUrl, evidence, signal);
+        }
+      }
+      if (!signal.aborted && evidence.frames.size === 0 && src.startsWith('https:')) {
+        evidence.frameInput = 'direct';
+        await seekFrames(src, evidence, signal);
+      }
+    } finally {
+      if (copyUrl) URL.revokeObjectURL(copyUrl);
     }
   }
 
@@ -302,7 +359,7 @@
     }
   }
 
-  function prepare(video) {
+  function prepare(video, visible) {
     if (!video || work) return;
     const evidence = evidenceFor(video);
     const src = sourceFor(evidence.src);
@@ -310,19 +367,43 @@
     evidence.tried = true;
     const controller = new AbortController();
     const abort = () => controller.abort();
+    const job = { video, visible, controller, evidence, preempted: false };
+    work = job;
     captures.signal.addEventListener('abort', abort, { once: true });
     const timeout = setTimeout(abort, 6500);
     const started = performance.now();
-    work = Promise.allSettled([
-      src.startsWith('https:') ? seekFrames(src, evidence, controller.signal) : null,
-      captureAudio(src, evidence, controller.signal),
-    ]).finally(() => {
+    const signal = controller.signal;
+    const needsAudio = !evidence.audioWav;
+    if (needsAudio) evidence.audioStatus = 'pending';
+    evidence.pending = (async () => {
+      const media = await readMedia(src, evidence, signal);
+      if (signal.aborted) return;
+      // The Blob takes its copy before decodeAudioData can detach the buffer.
+      const frames = captureFrames(src, media, evidence, signal);
+      if (needsAudio && !media) evidence.audioStatus = 'unreadable';
+      await Promise.allSettled([frames, needsAudio && media ? decodeAudio(media.bytes, evidence, signal) : null]);
+    })().finally(() => {
       clearTimeout(timeout);
       captures.signal.removeEventListener('abort', abort);
-      evidence.millis = Math.round(performance.now() - started);
-      work = null;
+      if (job.preempted) {
+        evidence.tried = false;
+      } else {
+        evidence.millis = Math.round(performance.now() - started);
+      }
+      if (evidence.audioStatus === 'pending' && !evidence.audioSnapshot) {
+        evidence.audioStatus = signal.aborted ? 'unreadable' : 'unavailable';
+      }
+      evidence.pending = null;
+      if (work === job) work = null;
     });
-    evidence.pending = work;
+  }
+
+  function preemptWork() {
+    if (!work) return;
+    const job = work;
+    work = null;
+    job.preempted = true;
+    job.controller.abort();
   }
 
   function routeId(video, route) {
@@ -346,6 +427,7 @@
       proposed = null;
       setActive(null, null);
       liveAudio?.stop();
+      preemptWork();
       return;
     }
     const items = candidates();
@@ -375,17 +457,19 @@
     proposed = { id, video, source };
     if (!video) {
       liveAudio?.stop();
+      preemptWork();
       return;
     }
     const evidence = evidenceFor(video);
     playbackSample(video, evidence);
+    if (work && (work.video === video ? work.evidence !== evidence : work.visible !== video)) preemptWork();
     const connection = window.navigator?.connection;
     const ahead = connection?.saveData || connection?.effectiveType?.endsWith('2g') ? []
       : items.filter(item => item.video !== video && item.rect.top >= video.getBoundingClientRect().top)
         .sort((a, b) => a.rect.top - b.rect.top).slice(0, 2);
     const target = [video, ...ahead.map(item => item.video)]
       .find(item => !evidenceFor(item).tried && sourceFor(mediaUrl(item)));
-    prepare(target);
+    prepare(target, video);
     if (id) samplePlaybackAudio(video, evidence);
   }
 
@@ -420,6 +504,14 @@
           video_duration_seconds: Number.isFinite(duration) && duration <= 3600 ? duration : null,
           player_muted: muted,
           capture_ms: evidence.millis,
+          capture_diagnostics: {
+            source_kind: evidence.src.startsWith('blob:') ? 'blob' : sourceFor(evidence.src) ? 'https' : 'unavailable',
+            seek_issue: evidence.seekIssue,
+            playback_issue: evidence.playbackIssue,
+            audio_issue: evidence.audioIssue,
+            preparation: evidence.millis !== null ? 'finished' : evidence.pending ? 'pending' : 'not_started',
+            frame_input: evidence.frameInput ?? null,
+          },
         },
       });
     },

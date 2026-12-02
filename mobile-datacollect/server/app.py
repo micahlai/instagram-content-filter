@@ -1,6 +1,7 @@
 """Invitation-only Reel ratings and in-memory media inference."""
 import base64
 import binascii
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import closing
 import hmac
 import json
@@ -22,6 +23,19 @@ FRAME_POINTS = (0.12, 0.34, 0.58, 0.82)
 AUDIO_STATES = {"captured", "pending", "unreadable", "unavailable"}
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 REEL_ID = re.compile(r"[\w-]{3,32}\Z", re.ASCII)
+CAPTURE_ISSUES = {
+    "frame_not_ready", "frame_too_large", "canvas_empty", "canvas_security", "canvas_failed",
+    "media_error", "capture_aborted", "loadedmetadata_timeout", "seeked_timeout", "loadeddata_timeout",
+    "duration_unavailable", "seek_failed", "audio_api_unavailable", "audio_fetch", "audio_read", "audio_decode",
+}
+CAPTURE_DIAGNOSTICS = {
+    "source_kind": {"blob", "https", "unavailable"},
+    "seek_issue": CAPTURE_ISSUES,
+    "playback_issue": CAPTURE_ISSUES,
+    "audio_issue": CAPTURE_ISSUES,
+    "preparation": {"finished", "pending", "not_started"},
+    "frame_input": {"local_blob", "direct"},
+}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ratings (
     installation_id TEXT NOT NULL,
@@ -30,6 +44,14 @@ CREATE TABLE IF NOT EXISTS ratings (
     revision INTEGER NOT NULL,
     record TEXT NOT NULL,
     PRIMARY KEY (installation_id, reel_id)
+) WITHOUT ROWID
+"""
+BACKFILL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS backfill_queue (
+    reel_id TEXT PRIMARY KEY,
+    run_after INTEGER NOT NULL,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    lease_token TEXT
 ) WITHOUT ROWID
 """
 
@@ -126,6 +148,12 @@ def parse_rating(body):
         "audio_source": audio_source,
         "audio_start_seconds": audio_start,
     }
+    diagnostics = body.get("capture_diagnostics")
+    if isinstance(diagnostics, dict):
+        record["capture_diagnostics"] = {
+            key: value for key, choices in CAPTURE_DIAGNOSTICS.items()
+            if isinstance(value := diagnostics.get(key), str) and value in choices
+        }
     entries = [frames[point] for point in FRAME_POINTS if point in frames]
     return record, entries, audio
 
@@ -137,6 +165,7 @@ class Ratings:
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(SCHEMA)
+            connection.execute(BACKFILL_SCHEMA)
 
     def already_received(self, row):
         with closing(sqlite3.connect(self.path)) as connection:
@@ -148,7 +177,7 @@ class Ratings:
 
     def save(self, row):
         with closing(sqlite3.connect(self.path)) as connection, connection:
-            connection.execute(
+            saved = connection.execute(
                 """
                 INSERT INTO ratings VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(installation_id, reel_id) DO UPDATE SET
@@ -160,22 +189,40 @@ class Ratings:
                 (row["installation_id"], row["reel_id"], row["submission_id"], row["revision"],
                  json.dumps(row, allow_nan=False, separators=(",", ":"))),
             )
+            if saved.rowcount and (len(row["frames"]) < len(FRAME_POINTS) or row["clap_vector"] is None):
+                connection.execute("""
+                    INSERT INTO backfill_queue(reel_id, run_after) VALUES (?, 0)
+                    ON CONFLICT(reel_id) DO UPDATE SET run_after = 0
+                """, (row["reel_id"],))
 
 
-def encode_rating(row, frames, audio, encoders):
+def encode_rating(row, frames, audio, encoders, workers=None):
     row.update(clip_model=CLIP_MODEL, clip_checkpoint=CLIP_CHECKPOINT, clap_model=CLAP_MODEL,
                clap_revision=encoders.revision, frames=[], clap_vector=None, audio_seconds=None)
-    if frames:
-        try:
-            vectors = encoders.images([media for _, media in frames])
-            row["frames"] = [{**metadata, "vector": vector} for (metadata, _), vector in zip(frames, vectors)]
-        except (ValueError, OSError):
-            row["visual_error"] = "invalid_media"
-    if audio:
-        try:
-            row["clap_vector"], row["audio_seconds"] = encoders.audio(audio)
-        except (ValueError, EOFError, wave.Error):
-            row["audio_status"] = "invalid_media"
+
+    def images():
+        return encoders.images([media for _, media in frames])
+
+    # One worker per model prevents simultaneous calls into the same model while
+    # allowing frame and audio preprocessing and inference to overlap.
+    image_job = workers[0].submit(images) if frames and workers else None
+    audio_job = workers[1].submit(encoders.audio, audio) if audio and workers else None
+    try:
+        if frames:
+            try:
+                vectors = image_job.result() if image_job else images()
+                row["frames"] = [{**metadata, "vector": vector} for (metadata, _), vector in zip(frames, vectors)]
+            except (ValueError, OSError):
+                row["visual_error"] = "invalid_media"
+        if audio:
+            try:
+                row["clap_vector"], row["audio_seconds"] = audio_job.result() if audio_job else encoders.audio(audio)
+            except (ValueError, EOFError, wave.Error):
+                row["audio_status"] = "invalid_media"
+    finally:
+        # Keep admission control in effect until both jobs are done, even if one raises.
+        if audio_job:
+            wait([audio_job])
     return row
 
 
@@ -186,7 +233,7 @@ def response(start, http_status, **body):
     return [data]
 
 
-def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
+def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None, backfill=False):
     codes = invite_codes if invite_codes is not None else os.getenv("COLLECTION_INVITE_CODES", "").split(",")
     codes = [code.strip().encode() for code in codes if code.strip()]
     ratings = Ratings(db_path or os.getenv("COLLECTION_DB", "data/ratings.sqlite3"))
@@ -197,7 +244,12 @@ def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
     if not codes and enrollment is None:
         raise RuntimeError("Configure invite codes or Apple App Attest enrollment")
     models = encoders if encoders is not None else Encoders()
-    available = BoundedSemaphore(1)
+    workers = (ThreadPoolExecutor(max_workers=1, thread_name_prefix="mobileclip"),
+               ThreadPoolExecutor(max_workers=1, thread_name_prefix="clap"))
+    available = BoundedSemaphore(2)
+    if backfill:
+        from .backfill import start_backfill
+        start_backfill(ratings.path, models, available, workers)
 
     def enroll(path, environ, start):
         if enrollment is None:
@@ -262,7 +314,7 @@ def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
         if (frames or audio) and not available.acquire(timeout=10):
             return response(start, "429 Too Many Requests", error="encoder_busy")
         try:
-            ratings.save(encode_rating(row, frames, audio, models))
+            ratings.save(encode_rating(row, frames, audio, models, workers))
         finally:
             if frames or audio:
                 available.release()

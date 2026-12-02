@@ -1,4 +1,5 @@
 """Encode the same MobileCLIP-S2 visual features as the filter, plus CLAP audio."""
+from contextlib import nullcontext
 import io
 import os
 import wave
@@ -28,6 +29,14 @@ class Encoders:
         self.clap_processor = ClapFeatureExtractor.from_pretrained(CLAP_MODEL)
         self.clap = ClapModel.from_pretrained(CLAP_MODEL).to(self.device).eval()
         self.revision = getattr(self.clap.config, "_commit_hash", None)
+        self.clip_stream = None
+        self.clap_stream = None
+        if self.device.startswith("cuda"):
+            self.clip_stream = torch.cuda.Stream(device=self.device)
+            self.clap_stream = torch.cuda.Stream(device=self.device)
+            initialized = torch.cuda.current_stream(device=self.device)
+            self.clip_stream.wait_stream(initialized)
+            self.clap_stream.wait_stream(initialized)
 
     def images(self, frames):
         from PIL import Image, ImageOps
@@ -41,7 +50,8 @@ class Encoders:
                 batch.append(self.transform(padded))
         if not batch:
             return []
-        with self.torch.inference_mode():
+        stream = self.torch.cuda.stream(self.clip_stream) if self.clip_stream else nullcontext()
+        with self.torch.inference_mode(), stream:
             vectors = self.clip.encode_image(self.torch.stack(batch).to(self.device)).float()
             return self.torch.nn.functional.normalize(vectors).cpu().tolist()
 
@@ -63,7 +73,8 @@ class Encoders:
         waveform = resample_poly(waveform, CLAP_SAMPLE_RATE, WIRE_SAMPLE_RATE)
         inputs = self.clap_processor(
             waveform, sampling_rate=CLAP_SAMPLE_RATE, return_tensors="pt"
-        ).to(self.device)
-        with self.torch.inference_mode():
-            vector = self.clap.get_audio_features(**inputs).float()
+        )
+        stream = self.torch.cuda.stream(self.clap_stream) if self.clap_stream else nullcontext()
+        with self.torch.inference_mode(), stream:
+            vector = self.clap.get_audio_features(**inputs.to(self.device)).float()
             return self.torch.nn.functional.normalize(vector).cpu()[0].tolist(), count / WIRE_SAMPLE_RATE

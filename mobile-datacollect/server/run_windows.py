@@ -40,7 +40,8 @@ def main():
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
         logging.info("Collector compute device: %s", device)
-        serve(create_app(), listen="127.0.0.1:8090", threads=4, max_request_body_size=MAX_REQUEST_BYTES)
+        app = create_app(backfill=(root / "enable-public-backfill").is_file())
+        serve(app, listen="127.0.0.1:8090", threads=4, max_request_body_size=MAX_REQUEST_BYTES)
     except Exception:
         logging.exception("Collector failed")
         return 1

@@ -49,6 +49,10 @@ The Windows launcher runs Waitress on `127.0.0.1:8090`. Keep `server/`, `start-w
 
 The launcher uses CPU PyTorch in `.venv` by default. For GPU inference, install matching CUDA builds of PyTorch and torchvision and `server/requirements.txt` in `.venv-gpu`. Verify `torch.cuda.is_available()` there, set `compute-device.txt` to `cuda`, and restart the collector. `GET /health` reports the active device. Set the file to `cpu` and restart to return to the original environment.
 
+For server backfill, install `yt-dlp` and `imageio-ffmpeg` in the active environment, create an empty `enable-public-backfill` file beside the launcher, and restart. Two background workers claim rated Reel shortcodes from a SQLite queue. Claims expire so interrupted jobs can resume. Failed retrievals receive one delayed retry. Backfill preserves phone evidence and runs outside the upload request.
+
+MobileCLIP and CLAP each have a dedicated inference worker. On CUDA they use separate streams on the same GPU. Up to two submissions at a time can enter the shared inference stage.
+
 With `HF_HOME` set to the deployment's `cache/huggingface`, load the models once by running `python -c "from server.encoders import Encoders; Encoders()"` from the deployment directory. The launcher uses the cached models and writes the database to `data/ratings.sqlite3`. Operate the homelab's on-demand task with `Start-ScheduledTask -TaskName ReelRatingsCollector` or `Stop-ScheduledTask -TaskName ReelRatingsCollector`.
 
 For a private mobile build, set `EXPO_PUBLIC_COLLECTION_ORIGIN` to the node's Tailscale Serve HTTPS origin. TestFlight users outside the tailnet need a public HTTPS origin. If using a custom hostname, configure the public ingress and its certificate before pointing DNS at the provider's target.

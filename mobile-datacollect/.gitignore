@@ -6,6 +6,7 @@ dist/
 .venv/
 /.venv-gpu/
 /compute-device.txt
+/enable-public-backfill
 data/
 .env*
 *.jsonl

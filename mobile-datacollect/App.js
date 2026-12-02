@@ -62,9 +62,9 @@ async function post(path, invite, payload, signal) {
 function evidencePayload(candidate) {
   if (!candidate) return emptyEvidence;
   const { frames, audio_wav, audio_status, audio_source, audio_start_seconds,
-    player_muted, video_duration_seconds, capture_ms } = candidate;
+    player_muted, video_duration_seconds, capture_ms, capture_diagnostics } = candidate;
   return { frames, audio_wav, audio_status, audio_source, audio_start_seconds,
-    player_muted, video_duration_seconds, capture_ms };
+    player_muted, video_duration_seconds, capture_ms, capture_diagnostics };
 }
 
 class EnrollmentError extends Error {}
@@ -138,7 +138,8 @@ function Participation({ onContinue, onBrowse }) {
       <Text style={styles.intro}>Rate Reels as you browse Instagram.</Text>
       <Text style={styles.body}>
         If you join, tapping a rating sends the Reel ID, your rating, available frames and audio samples,
-        and capture details to the research server. The server keeps the resulting model vectors and rating data.
+        and capture details to the research server. The server may fetch public Reels you rate to fill in missing
+        frames or audio. It keeps the resulting model vectors and rating data.
         The app keeps your rating stats on this device. You can pause collection in Settings.
       </Text>
       {!AUTO_ENROLL && <TextInput
