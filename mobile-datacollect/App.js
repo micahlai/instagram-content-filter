@@ -4,7 +4,9 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { requireOptionalNativeModule } from 'expo';
 import { randomUUID } from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { captureScript } from './capture';
@@ -15,7 +17,9 @@ const PRODUCTION_ORIGIN = 'https://reel-ml-filter.micahlai.com';
 const CONFIGURED_ORIGIN = process.env.EXPO_PUBLIC_COLLECTION_ORIGIN || PRODUCTION_ORIGIN;
 const HOSTS = new Set(['instagram.com', 'www.instagram.com']);
 const CONSENT_KEY = 'reel-ratings:consent';
+const SESSION_KEY = 'reel-ratings.app-attest-token';
 const ID_KEY = 'reel-ratings:installation';
+const AUTO_ENROLL = Platform.OS === 'ios' && process.env.EXPO_PUBLIC_TESTFLIGHT_ENROLLMENT === '1';
 const reelId = /^[A-Za-z0-9_-]{3,32}$/;
 const ratingLabels = ['Absolute brainrot', 'Mostly low quality', 'Mixed', 'Mostly good', 'Good content'];
 const emptyEvidence = {
@@ -42,7 +46,7 @@ async function post(path, invite, payload, signal) {
   if (signal?.aborted) stop();
   const timeout = setTimeout(stop, 35000);
   try {
-    const headers = { Authorization: 'Bearer ' + invite };
+    const headers = invite ? { Authorization: 'Bearer ' + invite } : {};
     if (payload) headers['Content-Type'] = 'application/json';
     return await fetch(new URL(path, origin).href, {
       method: 'POST', headers, body: payload && JSON.stringify(payload),
@@ -62,6 +66,22 @@ function evidencePayload(candidate) {
     player_muted, video_duration_seconds, capture_ms };
 }
 
+async function enroll(installationId) {
+  const module = requireOptionalNativeModule('ReelAppAttest');
+  if (!module) throw new Error('App verification requires an iPhone TestFlight build.');
+  const identity = { installation_id: installationId };
+  const issued = await post('/v1/enrollment/challenge', null, identity);
+  if (!issued.ok) throw new Error('Enrollment unavailable');
+  const { challenge } = await issued.json();
+  if (typeof challenge !== 'string') throw new Error('Enrollment unavailable');
+  const attestation = await module.attest(challenge);
+  const completed = await post('/v1/enrollment/complete', null, { ...identity, challenge, ...attestation });
+  if (!completed.ok) throw new Error('App verification failed');
+  const { token } = await completed.json();
+  if (typeof token !== 'string' || !/^rra_[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Enrollment unavailable');
+  return token;
+}
+
 function Participation({ onContinue, onBrowse }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -69,19 +89,15 @@ function Participation({ onContinue, onBrowse }) {
 
   async function join() {
     const invite = code.trim();
-    if (!invite || working) return;
+    if ((!AUTO_ENROLL && !invite) || working) return;
     setWorking(true);
     setError('');
     try {
-      const response = await post('/v1/invite', invite);
-      if (response.status === 401) {
-        setError('Check the invite code and try again.');
-        return;
-      }
-      if (!response.ok) throw new Error('Collector unavailable');
       await onContinue(invite);
     } catch {
-      setError('The collection server could not be reached. Try again or browse Instagram.');
+      setError(AUTO_ENROLL
+        ? 'Could not verify this installation. Try again or browse Instagram.'
+        : 'Check your invite code and connection, then try again.');
     } finally {
       setWorking(false);
     }
@@ -96,18 +112,18 @@ function Participation({ onContinue, onBrowse }) {
         and capture details to the research server. The server keeps the resulting model vectors and rating data.
         You can pause collection anytime from the rating control.
       </Text>
-      <TextInput
+      {!AUTO_ENROLL && <TextInput
         accessibilityLabel="Pilot invite code"
         autoCapitalize="none" autoCorrect={false} secureTextEntry maxLength={256}
         placeholder="Pilot invite code" placeholderTextColor="#99a5a5"
         value={code} onChangeText={setCode} onSubmitEditing={join}
         style={styles.input} editable={!working}
-      />
+      />}
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: working || !code.trim() }}
-        disabled={working || !code.trim()} onPress={join}
-        style={[styles.primary, (working || !code.trim()) && styles.disabled]}>
-        <Text style={styles.primaryText}>{working ? 'Checking code…' : 'Join the pilot'}</Text>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: working || (!AUTO_ENROLL && !code.trim()) }}
+        disabled={working || (!AUTO_ENROLL && !code.trim())} onPress={join}
+        style={[styles.primary, (working || (!AUTO_ENROLL && !code.trim())) && styles.disabled]}>
+        <Text style={styles.primaryText}>{working ? 'Joining…' : 'Join the pilot'}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" disabled={working} onPress={onBrowse} style={styles.link}>
         <Text style={styles.linkText}>Browse Instagram</Text>
@@ -173,7 +189,10 @@ function Browser() {
         return response.status >= 500 || [408, 429].includes(response.status) ? 'retry' : 'rejected';
       },
       onEvent(event) {
-        if (event.type === 'invite') setNotice('Invite expired. Pause collection and rejoin.');
+        if (event.type === 'invite') {
+          setNotice('Session expired. Rejoin to send your queued ratings.');
+          setJoining(true);
+        }
         if (event.type === 'rejected') {
           if (ratings.current.get(event.record.reel_id)?.submission_id === event.record.submission_id) {
             ratings.current.delete(event.record.reel_id);
@@ -195,8 +214,11 @@ function Browser() {
         installation.current = previousId || randomUUID();
         if (!previousId) await AsyncStorage.setItem(ID_KEY, installation.current);
         if (!active) return;
-        if (saved && saved !== 'browse') {
-          inviteRef.current = saved;
+        const credential = saved === 'attested' ? await SecureStore.getItemAsync(SESSION_KEY)
+          : !AUTO_ENROLL && saved !== 'browse' ? saved : null;
+        if (!active) return;
+        if (credential) {
+          inviteRef.current = credential;
           setConsent('participating');
           queue.current.start();
         } else {
@@ -204,7 +226,7 @@ function Browser() {
             await queue.current.clear();
             if (active) setPaused(true);
           }
-          if (active) setConsent(saved);
+          if (active) setConsent(saved === 'browse' ? 'browse' : null);
         }
       } catch {
         if (active) setConsent('browse');
@@ -238,8 +260,15 @@ function Browser() {
       installation.current = randomUUID();
       await AsyncStorage.setItem(ID_KEY, installation.current);
     }
-    await AsyncStorage.setItem(CONSENT_KEY, invite);
-    inviteRef.current = invite;
+    const credential = AUTO_ENROLL ? await enroll(installation.current) : invite;
+    if (AUTO_ENROLL) {
+      await SecureStore.setItemAsync(SESSION_KEY, credential);
+    } else {
+      const response = await post('/v1/invite', credential);
+      if (!response.ok) throw new Error('Invite verification failed');
+    }
+    await AsyncStorage.setItem(CONSENT_KEY, AUTO_ENROLL ? 'attested' : credential);
+    inviteRef.current = credential;
     setJoining(false);
     setPaused(false);
     setNotice('');
@@ -261,6 +290,7 @@ function Browser() {
     await Promise.allSettled([
       AsyncStorage.setItem(CONSENT_KEY, 'browse'),
       queue.current.clear(),
+      ...(Platform.OS === 'ios' ? [SecureStore.deleteItemAsync(SESSION_KEY)] : []),
     ]);
   }
 

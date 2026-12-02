@@ -2,3 +2,4 @@
 !server/
 !server/*.py
 !server/requirements.txt
+!server/apple-app-attestation-root.pem

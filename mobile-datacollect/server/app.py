@@ -1,6 +1,7 @@
 """Invitation-only Reel ratings and in-memory media inference."""
 import base64
 import binascii
+from contextlib import closing
 import hmac
 import json
 import os
@@ -130,12 +131,12 @@ class Ratings:
     def __init__(self, path):
         self.path = path
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(SCHEMA)
 
     def already_received(self, row):
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection:
             existing = connection.execute(
                 "SELECT revision, submission_id FROM ratings WHERE installation_id = ? AND reel_id = ?",
                 (row["installation_id"], row["reel_id"]),
@@ -143,7 +144,7 @@ class Ratings:
         return existing is not None and existing >= (row["revision"], row["submission_id"])
 
     def save(self, row):
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute(
                 """
                 INSERT INTO ratings VALUES (?, ?, ?, ?, ?)
@@ -182,24 +183,62 @@ def response(start, http_status, **body):
     return [data]
 
 
-def create_app(encoders=None, db_path=None, invite_codes=None):
+def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
     codes = invite_codes if invite_codes is not None else os.getenv("COLLECTION_INVITE_CODES", "").split(",")
     codes = [code.strip().encode() for code in codes if code.strip()]
-    if not codes:
-        raise RuntimeError("Set COLLECTION_INVITE_CODES before starting the collection service")
     ratings = Ratings(db_path or os.getenv("COLLECTION_DB", "data/ratings.sqlite3"))
+    team_id = os.getenv("COLLECTION_APPLE_TEAM_ID")
+    if enrollment is None and team_id:
+        from .enrollment import Enrollment
+        enrollment = Enrollment(ratings.path, team_id)
+    if not codes and enrollment is None:
+        raise RuntimeError("Configure invite codes or Apple App Attest enrollment")
     models = encoders if encoders is not None else Encoders()
     available = BoundedSemaphore(1)
+
+    def enroll(path, environ, start):
+        if enrollment is None:
+            return response(start, "503 Service Unavailable", error="enrollment_disabled")
+        from .enrollment import CHALLENGE_PATTERN, decode_bytes
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+            if not 0 < length <= 32_000:
+                return response(start, "413 Content Too Large", error="invalid_length")
+            body = json.loads(environ["wsgi.input"].read(length))
+            installation = identity(body["installation_id"], UUID)
+            if path == "/v1/enrollment/challenge":
+                challenge = enrollment.issue_challenge(installation)
+                if not challenge:
+                    return response(start, "429 Too Many Requests", error="enrollment_busy")
+                return response(start, "200 OK", challenge=challenge)
+            challenge = identity(body["challenge"], CHALLENGE_PATTERN)
+            key_id = decode_bytes(body["key_id"], 48)
+            attestation = decode_bytes(body["attestation"], 30_000)
+            if len(key_id) != 32:
+                raise ValueError("Invalid key ID")
+            token = enrollment.complete(installation, challenge, key_id, attestation)
+        except (ValueError, KeyError, TypeError, UnicodeError, RecursionError):
+            return response(start, "400 Bad Request", error="invalid_enrollment")
+        if not token:
+            return response(start, "401 Unauthorized", error="app_verification_failed")
+        return response(start, "201 Created", token=token)
 
     def application(environ, start):
         path, method = environ.get("PATH_INFO"), environ.get("REQUEST_METHOD")
         if path == "/health" and method == "GET":
             return response(start, "200 OK", status="ok", clip=CLIP_MODEL, clap=CLAP_MODEL)
+        if method == "POST" and path in ("/v1/enrollment/challenge", "/v1/enrollment/complete"):
+            return enroll(path, environ, start)
         if path not in ("/v1/invite", "/v1/ratings") or method != "POST":
             return response(start, "404 Not Found", error="not_found")
         auth = environ.get("HTTP_AUTHORIZATION", "")
         token = auth[7:].encode("utf-8") if auth.startswith("Bearer ") and len(auth) <= 263 else b""
-        if not any(hmac.compare_digest(token, code) for code in codes):
+        has_invite = any(hmac.compare_digest(token, code) for code in codes)
+        installation = (
+            enrollment.installation_for(token.decode("utf-8"))
+            if not has_invite and enrollment is not None and path == "/v1/ratings" else None
+        )
+        if not has_invite and installation is None:
             return response(start, "401 Unauthorized", error="invalid_invite")
         if path == "/v1/invite":
             return response(start, "200 OK", status="ok")
@@ -212,6 +251,8 @@ def create_app(encoders=None, db_path=None, invite_codes=None):
             row, frames, audio = parse_rating(json.loads(environ["wsgi.input"].read(length)))
         except (ValueError, binascii.Error, UnicodeError, RecursionError):
             return response(start, "400 Bad Request", error="invalid_rating")
+        if installation is not None and (row["installation_id"] != installation or row["platform"] != "ios"):
+            return response(start, "403 Forbidden", error="installation_mismatch")
         if ratings.already_received(row):
             return response(start, "200 OK", status="received")
         if not available.acquire(blocking=False):

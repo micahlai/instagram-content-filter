@@ -42,6 +42,24 @@ Point the hostname's DNS record at that host and route HTTPS requests for it to 
 
 Validated submissions go to `POST /v1/ratings`. Export the dataset to JSON Lines with `.venv/bin/python -m server.export data/ratings.sqlite3 > ratings.jsonl`. See [the collection contract](./DATA.md) for interpretation.
 
+## Windows homelab
+
+The Windows launcher runs Waitress on `127.0.0.1:8090`. Keep `server/`, `start-windows.ps1`, the Python `.venv`, and the `data/`, `cache/`, `secrets/`, and `logs/` folders together. Before starting, create `cache/tmp/` and `secrets/invite-code.txt`. Restrict the invite file to operators.
+
+Install CPU PyTorch and then `server/requirements.txt` in the virtual environment. With `HF_HOME` set to the deployment's `cache/huggingface`, load the models once by running `python -c "from server.encoders import Encoders; Encoders()"` from the deployment directory. The launcher uses the cached models and writes the database to `data/ratings.sqlite3`. Operate the homelab's on-demand task with `Start-ScheduledTask -TaskName ReelRatingsCollector` or `Stop-ScheduledTask -TaskName ReelRatingsCollector`.
+
+For a private mobile build, set `EXPO_PUBLIC_COLLECTION_ORIGIN` to the node's Tailscale Serve HTTPS origin. TestFlight users outside the tailnet need a public HTTPS origin. If using a custom hostname, configure the public ingress and its certificate before pointing DNS at the provider's target.
+
+## TestFlight enrollment
+
+The `testflight` EAS profile builds for App Store Connect and points to the homelab's Tailscale Funnel origin. Testers tap **Join the pilot**, then sign in to Instagram. The app uses production Apple App Attest to enroll and saves the installation's upload token in the iOS Keychain. Internal development and Android builds keep the invite-code flow.
+
+Set `COLLECTION_APPLE_TEAM_ID` to the Team ID used to sign the iOS app. The Windows launcher reads it from `secrets/apple-team-id.txt`. The collector must be reachable over public HTTPS during enrollment. After enrollment, temporary server outages are handled by the app's upload queue.
+
+Build from a linked Expo project with `eas build --platform ios --profile testflight`. Upload the signed build to App Store Connect and add it to an External Testing group. Before issuing invitations, verify one fresh TestFlight install on a physical iPhone over cellular with Tailscale off. Check that joining needs no code and that a rating arrives in the collector.
+
+Tailscale issues HTTPS for its `*.ts.net` hostname. For a custom hostname, provision a tunnel or proxy that supports it and use the CNAME target it issues for that hostname. The GoDaddy record name is `reel-ml-filter` and the default TTL is one hour. Update the TestFlight profile's origin for subsequent builds.
+
 ## Pilot checks
 
 Run `npm test` and `python3 -m unittest discover -s server/tests`. Before distributing, verify official sign-in, rating changes, offline delivery, and available frame/audio capture on real iOS and Android devices. Review evidence coverage by platform before using the dataset to train or evaluate a filter.

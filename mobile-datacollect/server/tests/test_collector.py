@@ -1,4 +1,5 @@
 import base64
+from contextlib import closing
 import io
 import json
 from pathlib import Path
@@ -57,7 +58,7 @@ class CollectorTest(unittest.TestCase):
         }
 
     def records(self):
-        with sqlite3.connect(self.db) as connection:
+        with closing(sqlite3.connect(self.db)) as connection:
             return [json.loads(row[0]) for row in connection.execute("SELECT record FROM ratings")]
 
     def test_invitation_and_input_validation(self):

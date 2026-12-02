@@ -8,6 +8,17 @@
       "ios": {
         "image": "sdk-56"
       }
+    },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "ios": {
+        "image": "sdk-56"
+      },
+      "env": {
+        "EXPO_PUBLIC_TESTFLIGHT_ENROLLMENT": "1",
+        "EXPO_PUBLIC_COLLECTION_ORIGIN": "https://lai-family.tail4869fe.ts.net"
+      }
     }
   }
 }
