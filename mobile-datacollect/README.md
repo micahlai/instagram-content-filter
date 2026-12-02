@@ -5,13 +5,14 @@ A research companion that opens Instagram's official mobile website in a single 
 ## Pilot behavior
 
 - Instagram owns sign-in, playback, and navigation. This app adds a rating control and allows browsing without participation.
-- Use an invite code to participate. A rating sends the Reel shortcode, score, random installation ID, capture diagnostics, and available sampled frames and audio to `https://reel-ml-filter.micahlai.com`. The app prefetches evidence for nearby mounted Reels locally. Unrated evidence is kept in memory.
+- The Settings popup controls Instagram's WebView size. Its analytics count unique detected Reels while participating and use the latest local rating per Reel. The stats begin with the settings update and stay on the device.
+- TestFlight participants can join with one tap. Other builds use an invite code. A rating sends the Reel shortcode, score, random installation ID, capture diagnostics, and available sampled frames and audio to the configured collector. The app prefetches evidence for nearby mounted Reels locally. Unrated evidence is kept in memory.
 - The collection service uses MobileCLIP-S2 and LAION CLAP. It retains normalized embeddings, model identifiers, the rating, and timing and coverage diagnostics. Raw media is discarded after inference. An unsent rating can be queued locally until delivered.
 - The target visual points match the previous sampler at 12%, 34%, 58%, and 82% of duration. Evidence records the actual timestamps and distinguishes detached seeks from playback fallback. Audio is up to ten seconds from the beginning of a readable source. A supported WebView can also sample up to four seconds of current playback. The media may be unavailable to the WebView where Instagram uses opaque or protected sources. Missing coverage stays explicit in the dataset.
 
 ## Run the mobile app
 
-From this directory run `npm ci` then `npm start`. Use an iOS or Android development build for sign-in and live media testing. The production endpoint is built in. Setting `EXPO_PUBLIC_COLLECTION_ORIGIN` to an HTTPS staging origin permits local integration against a trusted dev endpoint.
+From this directory run `npm ci` then `npm start`. Use an iOS or Android development build for sign-in and live media testing. Set `EXPO_PUBLIC_COLLECTION_ORIGIN` to the collector’s HTTPS origin in the gitignored `.env.local` file for local builds.
 
 The app uses bundle ID `com.micahlai.reelratings`. Native projects can be generated using `npx expo prebuild`. From a linked Expo project, run `eas build --platform all --profile pilot` for iOS internal distribution and an Android APK. iOS ad hoc installs require registered devices and Apple signing credentials.
 
@@ -38,7 +39,7 @@ docker run -d --name reel-ratings-api --restart unless-stopped \
   -p 127.0.0.1:8080:8080 reel-ratings-api
 ```
 
-Point the hostname's DNS record at that host and route HTTPS requests for it to `127.0.0.1:8080`. Allow a 1 MB request body and a 35-second web request window. Verify `https://reel-ml-filter.micahlai.com/health` before handing out builds. Restrict access to the persistent volume and back it up because it contains the pilot dataset.
+Point the hostname's DNS record at that host and route HTTPS requests for it to `127.0.0.1:8080`. Allow a 1 MB request body and a 35-second web request window. Verify `/health` on the collector’s configured HTTPS origin before handing out builds. Restrict access to the persistent volume and back it up because it contains the pilot dataset.
 
 Validated submissions go to `POST /v1/ratings`. Export the dataset to JSON Lines with `.venv/bin/python -m server.export data/ratings.sqlite3 > ratings.jsonl`. See [the collection contract](./DATA.md) for interpretation.
 
@@ -52,13 +53,11 @@ For a private mobile build, set `EXPO_PUBLIC_COLLECTION_ORIGIN` to the node's Ta
 
 ## TestFlight enrollment
 
-The `testflight` EAS profile builds for App Store Connect and points to the homelab's Tailscale Funnel origin. Testers tap **Join the pilot**, then sign in to Instagram. The app uses production Apple App Attest to enroll and saves the installation's upload token in the iOS Keychain. Internal development and Android builds keep the invite-code flow.
+The `testflight` EAS profile builds for App Store Connect and reads `EXPO_PUBLIC_COLLECTION_ORIGIN` from the project’s production environment in EAS. Expo embeds this value in the installed app. Testers tap **Join the pilot**, then sign in to Instagram. The app uses production Apple App Attest to enroll and saves the installation's upload token in the iOS Keychain. Internal development and Android builds keep the invite-code flow.
 
 Set `COLLECTION_APPLE_TEAM_ID` to the Team ID used to sign the iOS app. The Windows launcher reads it from `secrets/apple-team-id.txt`. The collector must be reachable over public HTTPS during enrollment. After enrollment, temporary server outages are handled by the app's upload queue.
 
-Build from a linked Expo project with `eas build --platform ios --profile testflight`. Upload the signed build to App Store Connect and add it to an External Testing group. Before issuing invitations, verify one fresh TestFlight install on a physical iPhone over cellular with Tailscale off. Check that joining needs no code and that a rating arrives in the collector.
-
-Tailscale issues HTTPS for its `*.ts.net` hostname. For a custom hostname, provision a tunnel or proxy that supports it and use the CNAME target it issues for that hostname. The GoDaddy record name is `reel-ml-filter` and the default TTL is one hour. Update the TestFlight profile's origin for subsequent builds.
+From this directory, link the Expo project with `npx eas-cli init` after signing in with `npx eas-cli login`. Run `npx eas-cli build --platform ios --profile testflight --auto-submit` to sign and upload the build to App Store Connect. Complete the first-run Apple signing and submission prompts for the team configured on the collector. Before issuing external invitations, verify one fresh TestFlight install on a physical iPhone over cellular with Tailscale off. Check that joining needs no code and that a rating arrives in the collector.
 
 ## Pilot checks
 

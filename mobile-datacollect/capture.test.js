@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
-const { captureScript, FRAME_POINTS } = require('./capture');
+const captureScript = readFileSync(join(__dirname, 'capture.js'), 'utf8');
 
 function mountedVideo({ offset = 0, now = 2.4, height = 600 } = {}) {
   return {
@@ -23,11 +25,13 @@ function viewFixture(videos, location) {
       toDataURL: () => 'data:image/jpeg;base64,YQ==',
     }),
   };
-  vm.runInNewContext(captureScript, {
+  const context = vm.createContext({
     window, document, location, innerHeight: 650, innerWidth: 390, AbortController,
     setInterval(callback) { tick = callback; return 1; }, clearInterval() {},
   });
-  return { window, messages, scan: () => tick() };
+  const inject = () => vm.runInContext(captureScript, context);
+  inject();
+  return { window, messages, scan: () => tick(), inject };
 }
 
 test('captures rated visible evidence and rejects a stale Reel after a scroll', async () => {
@@ -38,7 +42,7 @@ test('captures rated visible evidence and rejects a stale Reel after a scroll', 
   assert.deepEqual(app.messages, [{ type: 'current', reelId: 'DjExample', token: 1 }]);
   await app.window.reelRatings.rate({ requestId: 'rating', reelId: 'DjExample', token: 1 });
   assert.deepEqual(app.messages.at(-1).evidence.frames, [
-    { fraction: FRAME_POINTS[0], seconds: 2.4, source: 'playback', jpeg: 'YQ==' },
+    { fraction: 0.12, seconds: 2.4, source: 'playback', jpeg: 'YQ==' },
   ]);
   assert.equal(app.messages.at(-1).evidence.player_muted, true);
   assert.equal(app.messages.at(-1).evidence.audio_status, 'unavailable');
@@ -54,6 +58,17 @@ test('captures rated visible evidence and rejects a stale Reel after a scroll', 
   app.scan();
   app.scan();
   assert.deepEqual(app.messages.at(-1), { type: 'current', reelId: 'DjNew', token: 2 });
+});
+
+test('reinjects into the same page without resetting the active Reel', () => {
+  const location = { hostname: 'www.instagram.com', pathname: '/reels/DjExample/' };
+  const app = viewFixture([mountedVideo()], location);
+  app.scan();
+  const capture = app.window.reelRatings;
+  app.inject();
+  app.scan();
+  assert.equal(app.window.reelRatings, capture);
+  assert.deepEqual(app.messages, [{ type: 'current', reelId: 'DjExample', token: 1 }]);
 });
 
 test('other Instagram tabs produce no collection messages', () => {

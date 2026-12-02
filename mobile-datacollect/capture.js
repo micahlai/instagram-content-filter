@@ -1,9 +1,8 @@
-const FRAME_POINTS = [0.12, 0.34, 0.58, 0.82];
-
-function installCapture(points) {
+(() => {
   if (window.reelRatings) return;
   if (location.hostname !== 'www.instagram.com' && location.hostname !== 'instagram.com') return;
 
+  const points = [0.12, 0.34, 0.58, 0.82];
   const pathPattern = /^\/reels?(?:\/([\w-]{3,32}))?\/?$/;
   const byVideo = new Map();
   const post = message => window.ReactNativeWebView?.postMessage(JSON.stringify(message));
@@ -433,7 +432,5 @@ function installCapture(points) {
     },
   };
   scan();
-}
-
-const captureScript = `(${installCapture.toString()})(${JSON.stringify(FRAME_POINTS)}); true;`;
-module.exports = { captureScript, FRAME_POINTS };
+})();
+true;

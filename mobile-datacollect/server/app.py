@@ -4,17 +4,20 @@ import binascii
 from contextlib import closing
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import sqlite3
 from threading import BoundedSemaphore
+from time import monotonic
 from datetime import datetime, timezone
 import wave
 
 from .encoders import CLAP_MODEL, CLIP_CHECKPOINT, CLIP_MODEL, Encoders
 
 MAX_REQUEST_BYTES = 1_000_000
+logger = logging.getLogger(__name__)
 FRAME_POINTS = (0.12, 0.34, 0.58, 0.82)
 AUDIO_STATES = {"captured", "pending", "unreadable", "unavailable"}
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
@@ -223,7 +226,7 @@ def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
             return response(start, "401 Unauthorized", error="app_verification_failed")
         return response(start, "201 Created", token=token)
 
-    def application(environ, start):
+    def dispatch(environ, start):
         path, method = environ.get("PATH_INFO"), environ.get("REQUEST_METHOD")
         if path == "/health" and method == "GET":
             return response(start, "200 OK", status="ok", clip=CLIP_MODEL, clap=CLAP_MODEL)
@@ -242,8 +245,8 @@ def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
             return response(start, "401 Unauthorized", error="invalid_invite")
         if path == "/v1/invite":
             return response(start, "200 OK", status="ok")
-        if environ.get("CONTENT_TYPE", "").split(";", 1)[0] != "application/json":
-            return response(start, "415 Unsupported Media Type", error="expected_json")
+        # The bearer credential, size limit, and rating schema gate this endpoint.
+        # Parse the JSON body even when the mobile networking stack omits its media type.
         try:
             length = int(environ.get("CONTENT_LENGTH") or 0)
             if not 0 < length <= MAX_REQUEST_BYTES:
@@ -255,13 +258,35 @@ def create_app(encoders=None, db_path=None, invite_codes=None, enrollment=None):
             return response(start, "403 Forbidden", error="installation_mismatch")
         if ratings.already_received(row):
             return response(start, "200 OK", status="received")
-        if not available.acquire(blocking=False):
+        if (frames or audio) and not available.acquire(timeout=10):
             return response(start, "429 Too Many Requests", error="encoder_busy")
         try:
             ratings.save(encode_rating(row, frames, audio, models))
         finally:
-            available.release()
+            if frames or audio:
+                available.release()
         return response(start, "201 Created", status="received")
+
+    def application(environ, start):
+        if environ.get("PATH_INFO") != "/v1/ratings" or environ.get("REQUEST_METHOD") != "POST":
+            return dispatch(environ, start)
+        began = monotonic()
+        status = None
+
+        def record_status(value, headers):
+            nonlocal status
+            status = value.split(" ", 1)[0]
+            return start(value, headers)
+
+        try:
+            result = dispatch(environ, record_status)
+        except Exception:
+            logger.exception("Rating upload failed")
+            return response(start, "503 Service Unavailable", error="collector_unavailable")
+        reason = json.loads(result[0]).get("error", "received")
+        logger.info("Rating upload status=%s result=%s duration_ms=%.0f", status, reason,
+                    (monotonic() - began) * 1000)
+        return result
 
     return application
 

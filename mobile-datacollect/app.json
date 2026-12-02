@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Reel Ratings",
+    "name": "Instagram ML Filter Training",
     "slug": "reel-ratings",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -16,6 +16,12 @@
     },
     "plugins": [
       "./withIosPodMinimum"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8cbebf72-91fd-4e8a-a042-8a25ad5d1ccb"
+      }
+    },
+    "owner": "micahlai"
   }
 }

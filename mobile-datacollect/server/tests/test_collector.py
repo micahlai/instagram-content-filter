@@ -27,11 +27,11 @@ class CollectorTest(unittest.TestCase):
         self.db = Path(directory.name) / "ratings.sqlite3"
         self.app = create_app(FakeEncoders(), self.db, ["invite"])
 
-    def call(self, path, body=None, code="invite", method="POST"):
+    def call(self, path, body=None, code="invite", method="POST", content_type="application/json"):
         data = json.dumps(body).encode()
         env = {
             "PATH_INFO": path, "REQUEST_METHOD": method,
-            "HTTP_AUTHORIZATION": "Bearer " + code, "CONTENT_TYPE": "application/json",
+            "HTTP_AUTHORIZATION": "Bearer " + code, "CONTENT_TYPE": content_type,
             "CONTENT_LENGTH": str(len(data)), "wsgi.input": io.BytesIO(data),
         }
         status = []
@@ -80,6 +80,10 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(row["clap_vector"], [0, 1])
         self.assertEqual(row["frames"], [{"fraction": 0.12, "seconds": 2.4, "source": "seek", "vector": [1, 0]}])
         self.assertNotIn("audio_wav", row)
+
+    def test_authenticated_json_upload_can_omit_content_type(self):
+        self.assertEqual(self.call("/v1/ratings", self.rating(), content_type="")[0], 201)
+        self.assertEqual(self.call("/v1/ratings", [], content_type="text/plain")[0], 400)
 
     def test_unavailable_evidence_does_not_prevent_submission(self):
         rating = self.rating()
